@@ -185,7 +185,20 @@
   </nav>
 
   <script>
+    const IS_APK = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
     const API_BASE = (location.hostname === "localhost" && !location.port) ? "https://p3ooi9oa-fastapi-streambox.apps-5.websson.cloud" : "";
+
+    async function capFetchText(url, headers = {}) {
+      if (IS_APK && window.Capacitor?.Plugins?.CapacitorHttp) {
+        const res = await window.Capacitor.Plugins.CapacitorHttp.get({
+          url,
+          headers: Object.assign({ "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36" }, headers)
+        });
+        return typeof res.data === "string" ? res.data : JSON.stringify(res.data);
+      }
+      const r = await fetch(url, { headers });
+      return await r.text();
+    }
     let currentTab = "youtube";
     let currentSubTab = "search";
     let currentLibTab = "watch_later";
@@ -563,7 +576,7 @@
           : ((data.video_formats && data.video_formats.length > 0) ? data.video_formats[0].url : "");
         const itemJson = JSON.stringify({ url, title: title || data.title || "Vidéo", thumbnail: data.thumbnail || thumb, channel }).replace(/'/g, "&#39;");
         let html = `<div id="player-container" style="margin-bottom:12px;">
-          ${videoUrl ? `<video id="yt-video" src="${videoUrl}" controls autoplay playsinline preload="auto" style="width:100%;max-height:55vh;border-radius:12px;background:#000;"></video>` : ""}
+          ${videoUrl ? `<video id="yt-video" src="${videoUrl}" controls autoplay playsinline preload="auto" onerror="fallbackYtPlayer(this, '${vidId}')" style="width:100%;max-height:55vh;border-radius:12px;background:#000;"></video>` : ""}
         </div>
         <div style="display:flex;gap:8px;margin-bottom:10px;">
           ${playHistoryStack.length > 1 ? `<button onclick="videoPrecedente()" style="flex:1;background:var(--card);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:10px;font-size:0.85rem;font-weight:700;cursor:pointer;">⏮️ Précédent</button>` : ""}
@@ -1454,6 +1467,15 @@
         chargerPlusSuggestions();
       }
     });
+
+    function fallbackYtPlayer(vidEl, vidId) {
+      if (!vidEl || !vidId || vidEl.dataset.fallbackDone) return;
+      vidEl.dataset.fallbackDone = "1";
+      const box = vidEl.parentElement;
+      if (box) {
+        box.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(vidId)}?autoplay=1&rel=0" allowfullscreen allow="autoplay; encrypted-media" frameborder="0" style="width:100%;aspect-ratio:16/9;max-height:55vh;border-radius:12px;background:#000;"></iframe>`;
+      }
+    }
 
     async function chargerAccueilFilms() {
       const resDiv = document.getElementById("results");
