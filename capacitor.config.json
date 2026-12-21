@@ -1,0 +1,9 @@
+{
+  "appId": "com.streambox.app",
+  "appName": "StreamBox",
+  "webDir": "frontend",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  }
+}
