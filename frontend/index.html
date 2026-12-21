@@ -1,0 +1,1596 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0d0f14" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <title>StreamBox</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+  <style>
+    :root {
+      --bg: #0d0f14;
+      --card: #171a23;
+      --accent: #e50914;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --border: #262a36;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding-bottom: 80px; }
+    header {
+      position: sticky; top: 0; z-index: 20;
+      background: rgba(13, 15, 20, 0.92); backdrop-filter: blur(10px);
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    header h1 { font-size: 1.25rem; font-weight: 800; letter-spacing: 0.5px; }
+    header h1 span { color: var(--accent); }
+    .search-box {
+      padding: 14px 16px; display: flex; gap: 8px;
+    }
+    .search-box input {
+      flex: 1; background: var(--card); border: 1px solid var(--border);
+      color: var(--text); padding: 12px 14px; border-radius: 12px; font-size: 0.95rem;
+      outline: none;
+    }
+    .search-box input:focus { border-color: var(--accent); }
+    .search-box button {
+      background: var(--accent); color: #fff; border: none; padding: 0 18px;
+      border-radius: 12px; font-weight: 700; cursor: pointer;
+    }
+    .results { padding: 0 16px; display: flex; flex-direction: column; gap: 12px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      overflow: hidden; display: flex; gap: 12px; padding: 10px; align-items: center;
+    }
+    .card img {
+      width: 96px; height: 68px; object-fit: cover; border-radius: 8px; background: #1f2430; flex-shrink: 0;
+    }
+    .card-info { flex: 1; min-width: 0; }
+    .card-title { font-size: 0.95rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+    .yt-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .yt-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      overflow: hidden; cursor: pointer; transition: transform 0.15s;
+    }
+    .yt-card:active { transform: scale(0.98); }
+    .yt-card img {
+      width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #1f2430;
+    }
+    .yt-card-body {
+      padding: 10px 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+    }
+    .yt-card-title {
+      font-size: 0.92rem; font-weight: 700; line-height: 1.3;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .yt-card-sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+    .btn-dl {
+      background: #2563eb; color: #fff; border: none; padding: 8px 12px;
+      border-radius: 10px; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+    }
+    .modal {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 50;
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .modal.active { display: flex; }
+    .modal-sheet {
+      width: 100%; height: 100%; max-width: 100%; max-height: 100vh;
+      background: var(--bg); padding: 14px 16px 32px;
+      overflow-y: auto;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .modal-close { background: none; border: none; color: var(--muted); font-size: 1.4rem; cursor: pointer; }
+    .format-list { display: flex; flex-direction: column; gap: 10px; }
+    .format-item {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--bg); padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
+    }
+    .format-item a {
+      background: var(--accent); color: #fff; text-decoration: none;
+      padding: 8px 14px; border-radius: 8px; font-size: 0.85rem; font-weight: 700;
+    }
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
+      background: rgba(13, 15, 20, 0.96); backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border); display: flex; justify-content: space-around;
+      padding: 10px 0;
+    }
+    .nav-btn {
+      background: none; border: none; color: var(--muted); font-size: 0.75rem;
+      display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer;
+    }
+    .nav-btn.active { color: var(--accent); font-weight: 700; }
+    .nav-icon { font-size: 1.25rem; }
+    .status-msg { text-align: center; color: var(--muted); padding: 28px 16px; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <h1>Stream<span>Box</span></h1>
+      <button onclick="retourOnglet()" title="Retour" style="background:none;border:none;color:var(--text);font-size:1.25rem;cursor:pointer;padding:2px 6px;border-radius:8px;">←</button>
+      <button onclick="rafraichirOnglet()" title="Rafraîchir" style="background:none;border:none;color:var(--text);font-size:1.25rem;cursor:pointer;padding:2px 6px;border-radius:8px;">↻</button>
+    </div>
+    <span id="tab-badge" style="font-size:0.8rem; color:var(--muted);">YouTube & Musique</span>
+  </header>
+
+  <div class="search-box" style="position:relative;">
+    <input id="search-input" type="text" placeholder="Rechercher" autocomplete="off" onfocus="afficherHistoriqueRecherche()" oninput="afficherHistoriqueRecherche()" />
+    <button onclick="lancerRecherche()">Chercher</button>
+    <div id="search-history-dropdown" style="display:none;position:absolute;top:100%;left:16px;right:16px;background:var(--card);border:1px solid var(--border);border-radius:12px;z-index:40;max-height:260px;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,0.5);"></div>
+  </div>
+
+  <div id="sub-tabs" style="display:flex;gap:8px;padding:0 16px 12px;overflow-x:auto;">
+    <button class="sub-tab active" onclick="changerSousOnglet('search', this)" style="background:var(--accent);color:#fff;border:none;padding:6px 14px;border-radius:20px;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;">🏠 Accueil</button>
+    <button class="sub-tab" onclick="changerSousOnglet('history', this)" style="background:var(--card);color:var(--muted);border:1px solid var(--border);padding:6px 14px;border-radius:20px;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;">🕒 Historique</button>
+    <button class="sub-tab" onclick="changerSousOnglet('library', this)" style="background:var(--card);color:var(--muted);border:1px solid var(--border);padding:6px 14px;border-radius:20px;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;">📚 Bibliothèque</button>
+  </div>
+
+  <div id="anime-sub-tabs" style="display:none;gap:8px;padding:0 16px 12px;overflow-x:auto;">
+    <button class="anime-sub-tab active" onclick="changerSousOngletAnime('home', this)" style="background:var(--accent);color:#fff;border:none;padding:6px 14px;border-radius:20px;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;">🏠 Accueil</button>
+    <button class="anime-sub-tab" onclick="changerSousOngletAnime('categories', this)" style="background:var(--card);color:var(--muted);border:1px solid var(--border);padding:6px 14px;border-radius:20px;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;">🏷️ Catégories</button>
+    <button class="anime-sub-tab" onclick="changerSousOngletAnime('history', this)" style="background:var(--card);color:var(--muted);border:1px solid var(--border);padding:6px 14px;border-radius:20px;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;">🕒 Historique</button>
+    <button class="anime-sub-tab" onclick="changerSousOngletAnime('library', this)" style="background:var(--card);color:var(--muted);border:1px solid var(--border);padding:6px 14px;border-radius:20px;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;">📥 Téléchargements</button>
+  </div>
+
+  <div id="lib-tabs" style="display:none;gap:8px;padding:0 16px 12px;overflow-x:auto;">
+    <button class="lib-tab active" onclick="changerLibOnglet('watch_later', this)" style="background:#2563eb;color:#fff;border:none;padding:5px 12px;border-radius:16px;font-size:0.75rem;font-weight:700;cursor:pointer;white-space:nowrap;">⏰ À regarder plus tard</button>
+    <button class="lib-tab" onclick="changerLibOnglet('liked', this)" style="background:var(--card);color:var(--muted);border:1px solid var(--border);padding:5px 12px;border-radius:16px;font-size:0.75rem;font-weight:700;cursor:pointer;white-space:nowrap;">❤️ Vidéos j'aime</button>
+    <button class="lib-tab" onclick="changerLibOnglet('downloads', this)" style="background:var(--card);color:var(--muted);border:1px solid var(--border);padding:5px 12px;border-radius:16px;font-size:0.75rem;font-weight:700;cursor:pointer;white-space:nowrap;">⬇️ Téléchargements</button>
+  </div>
+
+  <div id="results" class="results">
+    <div class="status-msg">Tape un titre de chanson, vidéo ou animé pour commencer.</div>
+  </div>
+
+  <div id="modal" class="modal" onclick="if(event.target===this) fermerModal()">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <button onclick="retourModal()" title="Retour" style="background:none;border:none;color:var(--text);font-size:1.25rem;cursor:pointer;padding:2px 6px;border-radius:8px;">←</button>
+          <h3 id="modal-title" style="font-size:1rem;">Choisir un format</h3>
+        </div>
+        <button class="modal-close" onclick="fermerModal()">✕</button>
+      </div>
+      <div id="modal-body" class="format-list"></div>
+    </div>
+  </div>
+
+  <nav class="bottom-nav">
+    <button class="nav-btn active" onclick="changerOnglet('youtube', this)">
+      <span class="nav-icon">▶️</span><span>YouTube</span>
+    </button>
+    <button class="nav-btn" onclick="changerOnglet('anime', this)">
+      <span class="nav-icon">🎌</span><span>Animés</span>
+    </button>
+    <button class="nav-btn" onclick="changerOnglet('films', this)">
+      <span class="nav-icon">🎬</span><span>Films</span>
+    </button>
+    <button class="nav-btn" onclick="changerOnglet('kdrama', this)">
+      <span class="nav-icon">🇰🇷</span><span>K-Dramas</span>
+    </button>
+    <button class="nav-btn" onclick="changerOnglet('books', this)">
+      <span class="nav-icon">📚</span><span>Romans</span>
+    </button>
+  </nav>
+
+  <script>
+    const API_BASE = (location.hostname === "localhost" && !location.port) ? "https://p3ooi9oa-fastapi-streambox.apps-5.websson.cloud" : "";
+    let currentTab = "youtube";
+    let currentSubTab = "search";
+    let currentLibTab = "watch_later";
+
+    function getStore(key) {
+      try { return JSON.parse(localStorage.getItem("sb_" + key) || "[]"); } catch { return []; }
+    }
+    function saveStore(key, item) {
+      let list = getStore(key).filter(x => x.url !== item.url);
+      list.unshift(item);
+      localStorage.setItem("sb_" + key, JSON.stringify(list.slice(0, 50)));
+    }
+    function removeStore(key, url) {
+      let list = getStore(key).filter(x => x.url !== url);
+      localStorage.setItem("sb_" + key, JSON.stringify(list));
+      afficherYoutube(list);
+    }
+
+    function changerSousOnglet(sub, btn) {
+      currentSubTab = sub;
+      document.querySelectorAll(".sub-tab").forEach(b => {
+        b.style.background = "var(--card)";
+        b.style.color = "var(--muted)";
+        b.style.border = "1px solid var(--border)";
+      });
+      btn.style.background = "var(--accent)";
+      btn.style.color = "#fff";
+      btn.style.border = "none";
+
+      const libDiv = document.getElementById("lib-tabs");
+      if (sub === "library") {
+        libDiv.style.display = "flex";
+        afficherYoutube(getStore(currentLibTab));
+      } else if (sub === "history") {
+        libDiv.style.display = "none";
+        afficherYoutube(getStore("history"));
+      } else {
+        libDiv.style.display = "none";
+        const q = document.getElementById("search-input").value.trim();
+        if (q) lancerRecherche();
+        else chargerSuggestionsYoutube();
+      }
+    }
+
+    function changerLibOnglet(lib, btn) {
+      currentLibTab = lib;
+      document.querySelectorAll(".lib-tab").forEach(b => {
+        b.style.background = "var(--card)";
+        b.style.color = "var(--muted)";
+        b.style.border = "1px solid var(--border)";
+      });
+      btn.style.background = "#2563eb";
+      btn.style.color = "#fff";
+      btn.style.border = "none";
+      afficherYoutube(getStore(lib));
+    }
+
+    const placeholders = {
+      youtube: "Rechercher",
+      anime: "Rechercher",
+      films: "Rechercher",
+      kdrama: "Rechercher",
+      books: "Rechercher"
+    };
+
+    const labels = {
+      youtube: "YouTube & Musique",
+      anime: "Animés (Anime-Sama)",
+      films: "Films & Séries",
+      kdrama: "K-Dramas",
+      books: "Romans & Livres"
+    };
+
+    let ytCachedHtml = "";
+    const tabSearchValues = {};
+    const tabHistory = [];
+    function retourOnglet() {
+      const m = document.getElementById("modal");
+      if (m && m.classList.contains("active")) { fermerModal(); return; }
+      const inp = document.getElementById("search-input");
+      if (inp.value.trim() !== "") {
+        inp.value = "";
+        tabSearchValues[currentTab] = "";
+        if (currentTab === "youtube") {
+          ytCachedHtml = "";
+          chargerSuggestionsYoutube();
+        } else {
+          document.getElementById("results").innerHTML = `<div class="status-msg">Onglet <b>${labels[currentTab]}</b> prêt.</div>`;
+        }
+      }
+    }
+    function rafraichirOnglet() {
+      const q = document.getElementById("search-input").value.trim();
+      if (q) { lancerRecherche(); return; }
+      if (currentTab === "youtube") {
+        ytCachedHtml = "";
+        chargerSuggestionsYoutube();
+      } else if (currentTab === "films") {
+        chargerAccueilFilms();
+      } else {
+        document.getElementById("results").innerHTML = `<div class="status-msg">Onglet <b>${labels[currentTab]}</b> prêt.</div>`;
+      }
+    }
+    function changerOnglet(tab, btn, skipHist = false) {
+      if (!skipHist && currentTab !== tab) tabHistory.push(currentTab);
+      tabSearchValues[currentTab] = document.getElementById("search-input").value;
+      if (currentTab === "youtube" && tab !== "youtube") {
+        ytCachedHtml = document.getElementById("results").innerHTML;
+      }
+      currentTab = tab;
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("sub-tabs").style.display = (tab === "youtube") ? "flex" : "none";
+      document.getElementById("anime-sub-tabs").style.display = (tab === "anime") ? "flex" : "none";
+      document.getElementById("lib-tabs").style.display = (tab === "youtube" && currentSubTab === "library") ? "flex" : "none";
+      document.getElementById("search-input").value = tabSearchValues[tab] || "";
+      document.getElementById("search-input").placeholder = placeholders[tab];
+      const dd = document.getElementById("search-history-dropdown");
+      if (dd) dd.style.display = "none";
+      document.getElementById("tab-badge").textContent = labels[tab];
+      if (tab === "youtube" && currentSubTab === "search") {
+        if (ytCachedHtml) {
+          document.getElementById("results").innerHTML = ytCachedHtml;
+        } else {
+          chargerSuggestionsYoutube();
+        }
+      } else if (tab === "anime") {
+        chargerAccueilAnime();
+      } else if (tab === "films") {
+        chargerAccueilFilms();
+      } else {
+        document.getElementById("results").innerHTML = `<div class="status-msg">Onglet <b>${labels[tab]}</b> prêt.</div>`;
+      }
+    }
+
+    function getSearchHistory() {
+      try { return JSON.parse(localStorage.getItem(`sb_search_history_${currentTab}`) || "[]"); } catch { return []; }
+    }
+    function saveSearchHistory(q) {
+      if (!q || q.startsWith("http")) return;
+      let list = getSearchHistory().filter(x => x.toLowerCase() !== q.toLowerCase());
+      list.unshift(q);
+      localStorage.setItem(`sb_search_history_${currentTab}`, JSON.stringify(list.slice(0, 12)));
+    }
+    function removeSearchHistory(q) {
+      let list = getSearchHistory().filter(x => x !== q);
+      localStorage.setItem(`sb_search_history_${currentTab}`, JSON.stringify(list));
+      afficherHistoriqueRecherche();
+    }
+    let animeSuggestTimer = null;
+    function afficherHistoriqueRecherche() {
+      const dd = document.getElementById("search-history-dropdown");
+      const rawVal = document.getElementById("search-input").value.trim();
+      if (currentTab === "anime") {
+        clearTimeout(animeSuggestTimer);
+        if (rawVal.length < 2) { dd.style.display = "none"; dd.innerHTML = ""; return; }
+        animeSuggestTimer = setTimeout(async () => {
+          try {
+            const r = await fetch(`${API_BASE}/api/anime/suggest?q=${encodeURIComponent(rawVal)}`);
+            const data = await r.json();
+            const items = data.results || [];
+            if (!items.length) { dd.style.display = "none"; return; }
+            dd.innerHTML = items.map(item => `
+              <div onclick="document.getElementById('search-history-dropdown').style.display='none'; ouvrirAnime('${item.slug}');" style="display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--border);">
+                <img src="${item.image}" alt="" style="width:44px;height:56px;object-fit:cover;border-radius:6px;background:#1f2430;flex-shrink:0;" />
+                <div style="min-width:0;flex:1;">
+                  <div style="font-size:0.9rem;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.nom}</div>
+                  <div style="font-size:0.75rem;color:var(--muted);">${item.meta}</div>
+                </div>
+              </div>`).join("");
+            dd.style.display = "block";
+          } catch { dd.style.display = "none"; }
+        }, 220);
+        return;
+      }
+      const val = rawVal.toLowerCase();
+      const list = getSearchHistory().filter(x => !val || x.toLowerCase().includes(val));
+      if (!list.length) { dd.style.display = "none"; return; }
+      dd.innerHTML = list.map(q => {
+        const safeQ = q.replace(/'/g, "");
+        return `
+          <div onclick="document.getElementById('search-input').value='${safeQ}'; document.getElementById('search-history-dropdown').style.display='none'; lancerRecherche();" style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;cursor:pointer;border-bottom:1px solid var(--border);">
+            <span style="font-size:0.9rem;color:var(--text);">🕒 ${q}</span>
+            <span onclick="event.stopPropagation(); removeSearchHistory('${safeQ}')" style="color:var(--muted);font-size:0.9rem;padding:2px 6px;">✕</span>
+          </div>`;
+      }).join("");
+      dd.style.display = "block";
+    }
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".search-box")) {
+        document.getElementById("search-history-dropdown").style.display = "none";
+      }
+    });
+
+    async function lancerRecherche() {
+      const q = document.getElementById("search-input").value.trim();
+      if (!q) return;
+      document.getElementById("search-history-dropdown").style.display = "none";
+      saveSearchHistory(q);
+      const resDiv = document.getElementById("results");
+      resDiv.innerHTML = `<div class="status-msg">⏳ Recherche en cours...</div>`;
+
+      try {
+        if (currentTab === "youtube") {
+          const r = await fetch(`${API_BASE}/api/youtube/search?q=${encodeURIComponent(q)}`);
+          const data = await r.json();
+          afficherYoutube(data.results || []);
+        } else if (currentTab === "anime") {
+          const r = await fetch(`${API_BASE}/api/anime/search?q=${encodeURIComponent(q)}`);
+          const data = await r.json();
+          afficherAnimes(data.results || []);
+        } else if (currentTab === "books") {
+          const r = await fetch(`${API_BASE}/api/books/search?q=${encodeURIComponent(q)}`);
+          const data = await r.json();
+          afficherRomans(data.results || []);
+        } else if (currentTab === "films") {
+          const r = await fetch(`${API_BASE}/api/films/search?q=${encodeURIComponent(q)}`);
+          const data = await r.json();
+          afficherFilms(data.results || []);
+        } else {
+          resDiv.innerHTML = `<div class="status-msg">🚧 Module <b>${labels[currentTab]}</b> en cours d'intégration.</div>`;
+        }
+      } catch (e) {
+        resDiv.innerHTML = `<div class="status-msg">❌ Erreur : ${e.message}</div>`;
+      }
+    }
+
+    function afficherYoutube(items) {
+      const resDiv = document.getElementById("results");
+      if (!items.length) {
+        resDiv.innerHTML = `
+          <div class="status-msg" style="padding:40px 16px;">
+            <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:14px;opacity:0.8;">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              <line x1="8" y1="11" x2="14" y2="11"></line>
+            </svg>
+            <div style="font-size:1.05rem;font-weight:700;color:var(--text);margin-bottom:6px;">Aucun résultat trouvé</div>
+            <div style="font-size:0.85rem;color:var(--muted);">Essayez d'autres mots clés ou supprimez les filtres de recherche</div>
+          </div>`;
+        return;
+      }
+      const activeStoreKey = (currentTab === "youtube" && currentSubTab === "history")
+        ? "history"
+        : (currentTab === "youtube" && currentSubTab === "library" ? currentLibTab : null);
+
+      const progMap = (() => { try { return JSON.parse(localStorage.getItem("sb_yt_progress") || "{}"); } catch { return {}; } })();
+      resDiv.innerHTML = `<div class="yt-grid">` + items.map(item => {
+        const safeTitle = (item.title || "").replace(/'/g, "");
+        const safeThumb = (item.thumbnail || "").replace(/'/g, "");
+        const safeChan = (item.channel || "YouTube").replace(/'/g, "");
+        const p = progMap[item.url];
+        const pct = (p && p.duration > 0) ? Math.min(100, Math.round((p.time / p.duration) * 100)) : 0;
+        return `
+        <div class="yt-card" onclick="ouvrirFormatsYoutube('${item.url}', '${safeTitle}', '${safeThumb}', '${safeChan}')">
+          <div style="position:relative;">
+            <img src="${item.thumbnail}" alt="" />
+            ${pct > 0 ? `<div style="position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(255,255,255,0.25);"><div style="width:${pct}%;height:100%;background:#e50914;"></div></div>` : ""}
+          </div>
+          <div class="yt-card-body">
+            <div style="min-width:0;flex:1;">
+              <div class="yt-card-title">${item.title}</div>
+              <div class="yt-card-sub">${item.channel}</div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              ${activeStoreKey ? `<button class="btn-dl" style="background:#dc2626;" onclick="event.stopPropagation(); removeStore('${activeStoreKey}', '${item.url}')">🗑️</button>` : ""}
+              <button class="btn-dl" onclick="event.stopPropagation(); ouvrirFormatsYoutube('${item.url}', '${safeTitle}', '${safeThumb}', '${safeChan}')">⬇️</button>
+            </div>
+          </div>
+        </div>
+      `;}).join("") + `</div>`;
+    }
+
+    function afficherAnimes(items) {
+      const resDiv = document.getElementById("results");
+      if (!items.length) {
+        resDiv.innerHTML = `<div class="status-msg">Aucun animé trouvé.</div>`;
+        return;
+      }
+      resDiv.innerHTML = items.map(item => {
+        const actJson = item.action ? JSON.stringify(item.action).replace(/"/g, '&quot;') : "null";
+        const metaSafe = (item.meta || "").replace(/'/g, "\\'");
+        const onClick = item.action
+          ? `ouvrirDepuisHistorique('${item.slug}', ${actJson}, '${metaSafe}')`
+          : `ouvrirAnime('${item.slug}')`;
+        const progBar = (item.progress !== null && item.progress !== undefined && item.progress < 100)
+          ? `<div style="width:100%;height:5px;background:#1f2430;border-radius:4px;margin-top:6px;overflow:hidden;"><div style="width:${Math.max(8, item.progress)}%;height:100%;background:#16a34a;transition:width 0.3s;"></div></div>`
+          : "";
+        return `
+        <div class="card">
+          <img src="${item.image || ''}" alt="" style="object-fit:cover;background:#1f2430;" />
+          <div class="card-info">
+            <div class="card-title">${item.nom || item.slug}</div>
+            <div class="card-sub">${item.meta || item.slug}</div>
+            ${progBar}
+          </div>
+          <button class="btn-dl" onclick="${onClick}">${item.action ? 'Reprendre' : 'Voir'}</button>
+        </div>
+      `;
+      }).join("");
+    }
+
+    function ouvrirDepuisHistorique(slug, action, meta) {
+      window._histAction = action;
+      const html = `
+        <div style="text-align:center;padding:20px 10px;">
+          <div style="font-size:1rem;font-weight:700;margin-bottom:8px;">Voulez-vous continuer là où vous vous êtes arrêté ?</div>
+          ${meta ? `<div style="color:#60a5fa;font-size:0.88rem;font-weight:600;margin-bottom:18px;">${meta}</div>` : ""}
+          <div style="display:flex;gap:12px;justify-content:center;">
+            <button onclick="ouvrirAnime('${slug}', false, window._histAction)" style="background:#16a34a;color:#fff;border:none;padding:10px 24px;border-radius:10px;font-size:0.9rem;font-weight:700;cursor:pointer;">Oui</button>
+            <button onclick="ouvrirAnime('${slug}', false, null)" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:10px 24px;border-radius:10px;font-size:0.9rem;font-weight:700;cursor:pointer;">Non</button>
+          </div>
+        </div>
+      `;
+      ouvrirModal("Reprendre la lecture", html);
+    }
+
+    function afficherRomans(items) {
+      const resDiv = document.getElementById("results");
+      if (!items.length) {
+        resDiv.innerHTML = `<div class="status-msg">Aucun roman trouvé.</div>`;
+        return;
+      }
+      resDiv.innerHTML = items.map(item => `
+        <div class="card">
+          <img src="${item.cover || ''}" alt="" style="width:60px;height:86px;" />
+          <div class="card-info">
+            <div class="card-title">${item.title}</div>
+            <div class="card-sub">${item.author}${item.year ? ' • ' + item.year : ''}</div>
+          </div>
+          <button class="btn-dl" onclick="ouvrirRoman('${item.title.replace(/'/g, "")}', '${item.read_url}', '${item.pdf_url}')">📖 Lire</button>
+        </div>
+      `).join("");
+    }
+
+    function ouvrirRoman(title, readUrl, pdfUrl) {
+      let html = `<div class="format-item"><span>📖 Lire directement dans l'app</span><a href="${readUrl}" target="_blank">Ouvrir le lecteur</a></div>`;
+      if (pdfUrl) {
+        html += `<div class="format-item"><span>📥 Télécharger en PDF</span><a href="${pdfUrl}" target="_blank" download>Télécharger</a></div>`;
+      }
+      ouvrirModal(title, html);
+    }
+
+    let playHistoryStack = [];
+    let currentPlayingItem = null;
+    let nextQueueItem = null;
+
+    function videoPrecedente() {
+      if (playHistoryStack.length > 1) {
+        playHistoryStack.pop(); // retire l'actuelle
+        const prev = playHistoryStack.pop();
+        if (prev) ouvrirFormatsYoutube(prev.url, prev.title, prev.thumbnail, prev.channel);
+      }
+    }
+
+    function videoSuivante() {
+      if (nextQueueItem) {
+        ouvrirFormatsYoutube(nextQueueItem.url, nextQueueItem.title, nextQueueItem.thumbnail, nextQueueItem.channel);
+      }
+    }
+
+    async function ouvrirFormatsYoutube(url, title, thumb = "", channel = "YouTube") {
+      currentPlayingItem = { url, title: title || "Vidéo YouTube", thumbnail: thumb || `https://i.ytimg.com/vi/${(url.split('v=')[1]||'').split('&')[0]}/hqdefault.jpg`, channel };
+      if (!playHistoryStack.length || playHistoryStack[playHistoryStack.length - 1].url !== url) {
+        playHistoryStack.push(currentPlayingItem);
+      }
+      saveStore("history", currentPlayingItem);
+      ouvrirModal(title || "Formats disponibles", `<div class="status-msg">⏳ Extraction des liens...</div>`);
+      try {
+        const r = await fetch(`${API_BASE}/api/youtube/formats?url=${encodeURIComponent(url)}`);
+        const data = await r.json();
+        const vidId = data.id || (url.split("v=")[1] || "").split("&")[0];
+        const videoUrl = vidId
+          ? `${API_BASE}/api/youtube/play?id=${encodeURIComponent(vidId)}`
+          : ((data.video_formats && data.video_formats.length > 0) ? data.video_formats[0].url : "");
+        const itemJson = JSON.stringify({ url, title: title || data.title || "Vidéo", thumbnail: data.thumbnail || thumb, channel }).replace(/'/g, "&#39;");
+        let html = `<div id="player-container" style="margin-bottom:12px;">
+          ${videoUrl ? `<video id="yt-video" src="${videoUrl}" controls autoplay playsinline preload="auto" style="width:100%;max-height:55vh;border-radius:12px;background:#000;"></video>` : ""}
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:10px;">
+          ${playHistoryStack.length > 1 ? `<button onclick="videoPrecedente()" style="flex:1;background:var(--card);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:10px;font-size:0.85rem;font-weight:700;cursor:pointer;">⏮️ Précédent</button>` : ""}
+          <button onclick="videoSuivante()" style="flex:1;background:var(--card);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:10px;font-size:0.85rem;font-weight:700;cursor:pointer;">⏭️ Suivant</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:12px;">
+          <button onclick='saveStore("liked", ${itemJson}); this.textContent="👍 Aimé";' style="flex:1;background:var(--bg);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:10px;font-size:0.8rem;cursor:pointer;">👍 J'aime</button>
+          <button onclick='saveStore("disliked", ${itemJson}); this.textContent="👎 Pas aimé";' style="flex:1;background:var(--bg);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:10px;font-size:0.8rem;cursor:pointer;">👎</button>
+          <button onclick='saveStore("watch_later", ${itemJson}); this.textContent="✅ Ajouté";' style="flex:1;background:var(--bg);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:10px;font-size:0.8rem;cursor:pointer;">⏰ Plus tard</button>
+        </div>`;
+        if (data.video_formats && data.video_formats.length > 0) {
+          data.video_formats.forEach(f => {
+            html += `<div class="format-item">
+              <span>🎬 Vidéo ${f.quality} (${f.ext.toUpperCase()})</span>
+              <a href="javascript:void(0)" onclick='telechargerYoutubeAvecProgression("${API_BASE}/api/youtube/download?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "video")}", "${(title || "video").replace(/[^a-zA-Z0-9_-]/g, "_")}.mp4", ${itemJson}, "🎬 Vidéo ${f.quality}")'>⬇️ Télécharger</a>
+            </div>`;
+          });
+        } else if (vidId) {
+          html += `<div class="format-item">
+            <span>🎬 Vidéo (MP4)</span>
+            <a href="javascript:void(0)" onclick='telechargerYoutubeAvecProgression("${API_BASE}/api/youtube/download?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "video")}", "${(title || "video").replace(/[^a-zA-Z0-9_-]/g, "_")}.mp4", ${itemJson}, "🎬 Vidéo MP4")'>⬇️ Télécharger</a>
+          </div>`;
+        }
+        if (vidId) {
+          html += `<div class="format-item">
+            <span>🎵 Audio (M4A)</span>
+            <a href="javascript:void(0)" onclick='telechargerYoutubeAvecProgression("${API_BASE}/api/youtube/audio?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "audio")}", "${(title || "audio").replace(/[^a-zA-Z0-9_-]/g, "_")}.m4a", ${itemJson}, "🎵 Audio M4A")'>⬇️ Télécharger</a>
+          </div>`;
+        }
+        document.getElementById("modal-body").innerHTML = html + `<div id="similar-videos" style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px;"></div><div id="genre-suggestions" style="margin-top:16px;"><div class="status-msg" style="padding:12px;">⏳ Chargement des suggestions...</div></div>`;
+        const ytv = document.getElementById("yt-video");
+        if (ytv) {
+          ytv.addEventListener("loadedmetadata", () => {
+            try {
+              const pm = JSON.parse(localStorage.getItem("sb_yt_progress") || "{}");
+              const sv = pm[url];
+              if (sv && sv.time > 5 && sv.time < (ytv.duration - 5)) ytv.currentTime = sv.time;
+            } catch {}
+          });
+          let lastSave = 0;
+          ytv.addEventListener("timeupdate", () => {
+            const now = Date.now();
+            if (now - lastSave < 2000 || !ytv.duration) return;
+            lastSave = now;
+            try {
+              const pm = JSON.parse(localStorage.getItem("sb_yt_progress") || "{}");
+              pm[url] = { time: ytv.currentTime, duration: ytv.duration };
+              localStorage.setItem("sb_yt_progress", JSON.stringify(pm));
+            } catch {}
+          });
+        }
+        chargerSimilairesYoutube(title || channel || "musique");
+        chargerSuggestionsMemeGenre(title || channel || "musique");
+      } catch (e) {
+        document.getElementById("modal-body").innerHTML = `<div class="status-msg">❌ Erreur : ${e.message}</div>`;
+      }
+    }
+
+    let simQuery = "";
+    let simLimit = 10;
+    let isLoadingSim = false;
+
+    function estMusique(titre) {
+      return /(clip|audio|officiel|official|feat|ft\.|paroles|lyrics|music|son|remix|album|chanson|acoustic|live)/i.test(titre || "");
+    }
+
+    async function chargerSimilairesYoutube(query) {
+      const simDiv = document.getElementById("similar-videos");
+      if (!simDiv) return;
+      const curUrl = currentPlayingItem ? currentPlayingItem.url : "";
+      const hist = getStore("history").filter(x => x.url !== curUrl);
+      const currentIsMusic = estMusique(query);
+      let items = hist.filter(x => estMusique(x.title) === currentIsMusic);
+      if (items.length === 0) items = hist;
+      items = [...items].sort(() => Math.random() - 0.5);
+      if (items.length === 0) {
+        simDiv.innerHTML = "";
+        return;
+      }
+      const nextTitle = items[0].title || "Mix";
+      simDiv.innerHTML = `
+        <div onclick="toggleSimilaires()" style="display:flex;justify-content:space-between;align-items:center;background:var(--card);border:1px solid var(--border);padding:12px 14px;border-radius:12px;cursor:pointer;margin-bottom:10px;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:0.85rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">À suivre :: ${nextTitle}</div>
+            <div style="font-size:0.75rem;color:var(--muted);margin-top:2px;">Mix (${items.length})</div>
+          </div>
+          <span id="sim-arrow" style="font-size:1.2rem;color:var(--muted);margin-left:10px;transition:transform 0.2s;">⌄</span>
+        </div>
+        <div id="sim-list" style="display:none;">${items.map(item => renderSimCard(item)).join("")}</div>`;
+    }
+
+    let genreQuery = "";
+    let genreLimit = 10;
+    let isLoadingGenre = false;
+
+    async function chargerSuggestionsMemeGenre(query) {
+      const sugDiv = document.getElementById("genre-suggestions");
+      if (!sugDiv) return;
+      const cleanQ = (query || "").split("(")[0].split("[")[0].trim().slice(0, 35);
+      genreQuery = estMusique(query) ? `${cleanQ} mix musique clip officiel` : (cleanQ || "tendances");
+      genreLimit = 10;
+      try {
+        const r = await fetch(`${API_BASE}/api/youtube/search?q=${encodeURIComponent(genreQuery)}&limit=${genreLimit}`);
+        const data = await r.json();
+        const curUrl = currentPlayingItem ? currentPlayingItem.url : "";
+        const histPicks = getStore("history").filter(x => x.url !== curUrl).sort(() => Math.random() - 0.5).slice(0, 3);
+        const items = [...histPicks, ...(data.results || []).slice(1)].filter(x => x.url !== curUrl).sort(() => Math.random() - 0.5);
+        if (items.length) nextQueueItem = items[0];
+        if (!items.length) { sugDiv.innerHTML = ""; return; }
+        sugDiv.innerHTML = `<div class="yt-grid" id="genre-grid">` + items.map(renderGenreCard).join("") + `</div>`;
+      } catch (e) {
+        sugDiv.innerHTML = "";
+      }
+    }
+
+    function renderGenreCard(item) {
+      const safeTitle = (item.title || "").replace(/'/g, "");
+      const safeThumb = (item.thumbnail || "").replace(/'/g, "");
+      const safeChan = (item.channel || "YouTube").replace(/'/g, "");
+      return `
+        <div class="yt-card" onclick="ouvrirFormatsYoutube('${item.url}', '${safeTitle}', '${safeThumb}', '${safeChan}')">
+          <img src="${item.thumbnail}" alt="" />
+          <div class="yt-card-body">
+            <div style="min-width:0;flex:1;">
+              <div class="yt-card-title">${item.title}</div>
+              <div class="yt-card-sub">${item.channel}</div>
+            </div>
+            <button class="btn-dl" onclick="event.stopPropagation(); ouvrirFormatsYoutube('${item.url}', '${safeTitle}', '${safeThumb}', '${safeChan}')">⬇️</button>
+          </div>
+        </div>`;
+    }
+
+    document.querySelector(".modal-sheet").addEventListener("scroll", async function() {
+      if (isLoadingGenre || !genreQuery) return;
+      if (this.scrollTop + this.clientHeight >= this.scrollHeight - 250) {
+        const grid = document.getElementById("genre-grid");
+        if (!grid) return;
+        isLoadingGenre = true;
+        try {
+          const prev = genreLimit;
+          genreLimit += 8;
+          const qMore = estMusique(genreQuery) ? "afrobeat rap francais pop hit clip officiel" : genreQuery;
+          const r = await fetch(`${API_BASE}/api/youtube/search?q=${encodeURIComponent(qMore)}&limit=${genreLimit}`);
+          const data = await r.json();
+          const more = (data.results || []).slice(prev);
+          if (more.length) {
+            grid.insertAdjacentHTML("beforeend", more.map(renderGenreCard).join(""));
+          }
+        } catch (e) {
+        } finally {
+          isLoadingGenre = false;
+        }
+      }
+    });
+
+    function toggleSimilaires() {
+      const list = document.getElementById("sim-list");
+      const arrow = document.getElementById("sim-arrow");
+      if (!list) return;
+      const isHidden = list.style.display === "none";
+      list.style.display = isHidden ? "block" : "none";
+      if (arrow) arrow.style.transform = isHidden ? "rotate(180deg)" : "rotate(0deg)";
+    }
+
+    function renderSimCard(item) {
+      const safeTitle = (item.title || "").replace(/'/g, "");
+      const safeThumb = (item.thumbnail || "").replace(/'/g, "");
+      const safeChan = (item.channel || "YouTube").replace(/'/g, "");
+      return `
+        <div class="card" style="cursor:pointer;margin-bottom:8px;" onclick="ouvrirFormatsYoutube('${item.url}', '${safeTitle}', '${safeThumb}', '${safeChan}')">
+          <img src="${item.thumbnail}" alt="" />
+          <div class="card-info">
+            <div class="card-title">${item.title}</div>
+            <div class="card-sub">${item.channel}</div>
+          </div>
+        </div>`;
+    }
+
+    document.querySelector(".modal-sheet").addEventListener("scroll", async function() {
+      if (isLoadingSim || !simQuery) return;
+      if (this.scrollTop + this.clientHeight >= this.scrollHeight - 250) {
+        const simList = document.getElementById("sim-list");
+        if (!simList) return;
+        isLoadingSim = true;
+        try {
+          const prevCount = simLimit;
+          simLimit += 8;
+          const r = await fetch(`${API_BASE}/api/youtube/search?q=${encodeURIComponent(simQuery)}&limit=${simLimit}`);
+          const data = await r.json();
+          const more = (data.results || []).slice(prevCount);
+          if (more.length) {
+            simList.insertAdjacentHTML("beforeend", more.map(renderSimCard).join(""));
+          }
+        } catch (e) {
+        } finally {
+          isLoadingSim = false;
+        }
+      }
+    });
+
+    let animeModalStack = [];
+    let currentAnimeSlug = "";
+    function retourModal() {
+      if (animeModalStack.length) {
+        const prevSlug = animeModalStack.pop();
+        ouvrirAnime(prevSlug, true);
+        return;
+      }
+      fermerModal();
+    }
+    const ANIME_GENRES = ["Action", "Aventure", "Comédie", "Drame", "Fantaisie", "Horreur", "Isekai", "Mystère", "Psychologique", "Romance", "Sci-Fi", "Shônen", "Seinen", "Sport", "Surnaturel"];
+    let animeSubTab = "home";
+    function changerSousOngletAnime(sub, btn) {
+      animeSubTab = sub;
+      document.querySelectorAll(".anime-sub-tab").forEach(b => {
+        b.style.background = "var(--card)";
+        b.style.color = "var(--muted)";
+      });
+      if (btn) {
+        btn.style.background = "var(--accent)";
+        btn.style.color = "#fff";
+      }
+      if (sub === "home") chargerAccueilAnime();
+      else if (sub === "categories") chargerCategoriesAnime("Action");
+      else if (sub === "history") {
+        const list = (() => { try { return JSON.parse(localStorage.getItem("sb_anime_history") || "[]"); } catch { return []; } })();
+        afficherAnimes(list);
+      } else if (sub === "library") {
+        const list = (() => { try { return JSON.parse(localStorage.getItem("sb_anime_library") || "[]"); } catch { return []; } })();
+        afficherAnimes(list);
+      }
+    }
+    let planningDays = [];
+    let planningDayIdx = 0;
+    function renderPlanningBar() {
+      const box = document.getElementById("anime-planning-bar");
+      if (!box || !planningDays.length) return;
+      const d = planningDays[planningDayIdx] || { name: "AUJOURD'HUI", items: [] };
+      box.innerHTML = `
+        <div style="margin-bottom:20px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;border-bottom:2px solid #2563eb;padding-bottom:6px;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <button onclick="planningDayIdx=(planningDayIdx+6)%7;renderPlanningBar()" style="background:var(--card);color:#fff;border:1px solid var(--border);width:26px;height:26px;border-radius:50%;cursor:pointer;font-weight:800;">←</button>
+              <span style="font-size:0.95rem;font-weight:800;letter-spacing:0.5px;">SORTIES DU ${d.name}</span>
+              <button onclick="planningDayIdx=(planningDayIdx+1)%7;renderPlanningBar()" style="background:var(--card);color:#fff;border:1px solid var(--border);width:26px;height:26px;border-radius:50%;cursor:pointer;font-weight:800;">→</button>
+            </div>
+            <button onclick="afficherPlanningComplet()" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:4px 12px;border-radius:16px;font-size:0.75rem;font-weight:700;cursor:pointer;">Voir tout &gt;</button>
+          </div>
+          <div style="display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;">
+            ${d.items.length ? d.items.map(item => `
+              <div onclick="ouvrirAnime('${item.slug}')" style="position:relative;width:230px;height:130px;border-radius:12px;overflow:hidden;flex-shrink:0;cursor:pointer;background:#1f2430;border:1px solid var(--border);">
+                <img src="${item.image}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" />
+                <div style="position:absolute;inset:0;background:linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.15) 60%, transparent 100%);"></div>
+                <div style="position:absolute;top:8px;left:8px;display:flex;align-items:center;gap:5px;">
+                  ${item.type ? `<span style="background:rgba(13,15,20,0.85);color:#fff;padding:2px 7px;border-radius:6px;font-size:0.65rem;font-weight:800;">${item.type}</span>` : ""}
+                  ${item.flag ? `<span style="background:rgba(13,15,20,0.85);padding:3px 6px;border-radius:6px;"><img src="https://flagcdn.com/w40/${item.flag==='🇫🇷'?'fr':(item.flag==='🇬🇧'?'gb':'jp')}.png" style="width:18px;height:12px;border-radius:2px;display:block;" /></span>` : ""}
+                  ${item.status ? `<span style="background:${item.status==='SORTI'?'#16a34a':'#dc2626'};color:#fff;padding:2px 7px;border-radius:6px;font-size:0.65rem;font-weight:800;">${item.status}</span>` : ""}
+                </div>
+                <div style="position:absolute;bottom:8px;left:10px;right:10px;">
+                  <div style="font-size:0.84rem;font-weight:800;color:#fff;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.title}</div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <span style="font-size:0.7rem;color:#93c5fd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.subtitle || ''}</span>
+                    ${item.time ? `<span style="font-size:0.68rem;color:#cbd5e1;font-weight:700;flex-shrink:0;">${item.time}</span>` : ""}
+                  </div>
+                </div>
+              </div>`).join("") : `<div class="status-msg" style="padding:14px;">Aucune sortie ce jour.</div>`}
+          </div>
+        </div>`;
+    }
+    function afficherPlanningComplet() {
+      const resDiv = document.getElementById("results");
+      if (!resDiv || !planningDays.length) return;
+      resDiv.innerHTML = `<div style="margin-bottom:14px;"><button onclick="chargerAccueilAnime()" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:6px 14px;border-radius:10px;font-size:0.82rem;font-weight:700;cursor:pointer;">← Retour à l'accueil Animés</button></div>` +
+        `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">` +
+        planningDays.map((d, idx) => `
+          <div style="background:var(--card);border:1px solid ${idx===planningDayIdx?'#2563eb':'var(--border)'};border-radius:12px;padding:12px;">
+            <div style="font-weight:800;font-size:0.9rem;margin-bottom:10px;border-bottom:2px solid #2563eb;padding-bottom:6px;text-align:center;">${d.name}</div>
+            ${d.items.map(item => `
+              <div onclick="ouvrirAnime('${item.slug}')" style="display:flex;gap:10px;align-items:center;margin-bottom:10px;cursor:pointer;background:var(--bg);padding:6px;border-radius:8px;">
+                <img src="${item.image}" style="width:64px;height:42px;object-fit:cover;border-radius:6px;flex-shrink:0;" />
+                <div style="min-width:0;flex:1;">
+                  <div style="font-size:0.78rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.title}</div>
+                  <div style="font-size:0.68rem;color:#93c5fd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.subtitle || ''}</div>
+                </div>
+              </div>`).join("")}
+          </div>`).join("") +
+        `</div>`;
+    }
+    async function chargerAccueilAnime() {
+      const resDiv = document.getElementById("results");
+      resDiv.innerHTML = `<div class="status-msg">⏳ Chargement d'Anime-Sama...</div>`;
+      try {
+        const [rHome, rPlan] = await Promise.all([
+          fetch(`${API_BASE}/api/anime/home`),
+          fetch(`${API_BASE}/api/anime/planning`)
+        ]);
+        const data = await rHome.json();
+        const pData = await rPlan.json();
+        planningDays = pData.days || [];
+        planningDayIdx = pData.today_idx || 0;
+        const sections = data.sections || [];
+        if (currentTab !== "anime") return;
+        if (!sections.length && !planningDays.length) {
+          resDiv.innerHTML = `<div class="status-msg">Tape un titre d'animé pour rechercher.</div>`;
+          return;
+        }
+        resDiv.innerHTML = `<div id="anime-planning-bar"></div>` + sections.map(sec => `
+          <div style="margin-bottom:20px;">
+            <div style="font-size:0.95rem;font-weight:800;letter-spacing:0.5px;margin-bottom:10px;border-bottom:2px solid #2563eb;padding-bottom:6px;text-transform:uppercase;">${sec.title}</div>
+            <div style="display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;">
+              ${sec.items.map(item => `
+                <div onclick="ouvrirAnime('${item.slug}')" style="position:relative;width:230px;height:130px;border-radius:12px;overflow:hidden;flex-shrink:0;cursor:pointer;background:#1f2430;border:1px solid var(--border);">
+                  <img src="${item.image}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" />
+                  <div style="position:absolute;inset:0;background:linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.15) 60%, transparent 100%);"></div>
+                  <div style="position:absolute;top:8px;left:8px;display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                    ${(item.types || (item.type ? [item.type] : [])).map(t => `<span style="background:rgba(13,15,20,0.85);color:#fff;padding:2px 7px;border-radius:6px;font-size:0.65rem;font-weight:800;">${t}</span>`).join("")}
+                    ${(item.flags || (item.flag ? [item.flag] : [])).map(f => `<span style="background:rgba(13,15,20,0.85);padding:3px 6px;border-radius:6px;"><img src="https://flagcdn.com/w40/${f==='🇫🇷'?'fr':(f==='🇬🇧'?'gb':'jp')}.png" style="width:18px;height:12px;border-radius:2px;display:block;" /></span>`).join("")}
+                  </div>
+                  <div style="position:absolute;bottom:8px;left:10px;right:10px;">
+                    <div style="font-size:0.84rem;font-weight:800;color:#fff;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.title}</div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                      <span style="font-size:0.7rem;color:#93c5fd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.subtitle || ''}</span>
+                      ${item.time ? `<span style="font-size:0.68rem;color:#cbd5e1;font-weight:700;flex-shrink:0;">${item.time}</span>` : ""}
+                    </div>
+                  </div>
+                </div>`).join("")}
+            </div>
+          </div>`).join("");
+        renderPlanningBar();
+      } catch {
+        if (currentTab === "anime") resDiv.innerHTML = `<div class="status-msg">Tape un titre d'animé pour rechercher.</div>`;
+      }
+    }
+    async function chargerCategoriesAnime(genre, page = 1, append = false) {
+      const resDiv = document.getElementById("results");
+      if (!append) {
+        const bar = `<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;margin-bottom:10px;">` +
+          ANIME_GENRES.map(g => `<button onclick="chargerCategoriesAnime('${g}', 1, false)" style="background:${g===genre?'#2563eb':'var(--card)'};color:#fff;border:1px solid var(--border);padding:5px 12px;border-radius:14px;font-size:0.75rem;font-weight:700;cursor:pointer;white-space:nowrap;">${g}</button>`).join("") +
+          `</div><div id="anime-cat-grid"><div class="status-msg">⏳ Chargement (${genre})...</div></div>`;
+        resDiv.innerHTML = bar;
+      }
+      try {
+        const r = await fetch(`${API_BASE}/api/anime/catalogue?genre=${encodeURIComponent(genre)}&page=${page}`);
+        const data = await r.json();
+        const items = data.results || [];
+        const gDiv = document.getElementById("anime-cat-grid");
+        if (!gDiv) return;
+        const cardsHtml = items.map(item => {
+          const typeLabel = (item.types && item.types.length) ? item.types.join(" • ") : "";
+          const subText = typeLabel ? `${typeLabel} • ${item.meta || genre}` : (item.meta || genre);
+          return `
+          <div class="yt-card" onclick="ouvrirAnime('${item.slug}')">
+            <img src="${item.image}" alt="" />
+            <div class="yt-card-body">
+              <div style="min-width:0;flex:1;">
+                <div class="yt-card-title">${item.nom}</div>
+                <div class="yt-card-sub">${subText}</div>
+              </div>
+              <button class="btn-dl">▶️</button>
+            </div>
+          </div>`;
+        }).join("");
+        const moreBtn = items.length >= 10
+          ? `<div id="anime-cat-more" style="text-align:center;margin:16px 0;"><button onclick="this.parentElement.remove();chargerCategoriesAnime('${genre}', ${page + 1}, true)" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:8px 18px;border-radius:18px;font-size:0.8rem;font-weight:700;cursor:pointer;">Charger plus (${genre})</button></div>`
+          : "";
+        if (!append) {
+          gDiv.innerHTML = items.length ? `<div class="yt-grid" id="anime-cat-cards">${cardsHtml}</div>${moreBtn}` : `<div class="status-msg">Aucun résultat pour ${genre}.</div>`;
+        } else {
+          const cardsContainer = document.getElementById("anime-cat-cards");
+          if (cardsContainer) cardsContainer.insertAdjacentHTML("beforeend", cardsHtml);
+          if (moreBtn) gDiv.insertAdjacentHTML("beforeend", moreBtn);
+        }
+      } catch {}
+    }
+
+    async function telechargerYoutubeAvecProgression(url, filename, itemObj, metaLabel = "") {
+      const dlId = "ytdl_" + Date.now();
+      const origAuthor = itemObj.auteur || itemObj.channel || "";
+      const updateDl = (statusText, pct = null) => {
+        try {
+          let list = JSON.parse(localStorage.getItem("sb_downloads") || "[]");
+          const idx = list.findIndex(x => x.dlId === dlId);
+          const item = Object.assign({}, itemObj, { dlId, auteur: statusText, progress: pct });
+          if (idx >= 0) list[idx] = item;
+          else list.unshift(item);
+          if (list.length > 50) list = list.slice(0, 50);
+          localStorage.setItem("sb_downloads", JSON.stringify(list));
+          if (currentTab === "youtube" && typeof ytSubTab !== "undefined" && ytSubTab === "downloads") {
+            afficherVideos(list);
+          }
+        } catch {}
+      };
+      updateDl(`⏳ Préparation... (${metaLabel})`, 5);
+      let prepPct = 5;
+      const prepTimer = setInterval(() => {
+        if (prepPct < 85) {
+          prepPct = Math.min(85, prepPct + (prepPct < 50 ? 6 : 3));
+          updateDl(`⏳ Téléchargement (${prepPct}%) • ${metaLabel}`, prepPct);
+        }
+      }, 500);
+      try {
+        const resp = await fetch(url);
+        clearInterval(prepTimer);
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const total = parseInt(resp.headers.get("content-length") || "0", 10);
+        const reader = resp.body.getReader();
+        const chunks = [];
+        let received = 0;
+        let lastUi = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          received += value.length;
+          const now = Date.now();
+          if (now - lastUi > 350) {
+            lastUi = now;
+            const mb = (received / 1048576).toFixed(1);
+            if (total > 0) {
+              const pct = Math.min(99, Math.round((received / total) * 100));
+              updateDl(`⏳ ${pct}% (${mb} Mo) • ${metaLabel}`, pct);
+            } else {
+              updateDl(`⏳ ${mb} Mo téléchargés... • ${metaLabel}`, 90);
+            }
+          }
+        }
+        const blob = new Blob(chunks);
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        updateDl(`✅ ${metaLabel}${origAuthor ? " • " + origAuthor : ""}`, 100);
+      } catch (e) {
+        clearInterval(prepTimer);
+        updateDl(`❌ Échec • ${metaLabel}`, null);
+      }
+    }
+
+    async function telechargerAvecProgression(url, filename, slug, nom, image, meta = "") {
+      const dlId = "dl_" + Date.now();
+      const updateDl = (newMeta, pct = null) => {
+        try {
+          let list = JSON.parse(localStorage.getItem("sb_anime_library") || "[]");
+          const idx = list.findIndex(x => x.dlId === dlId);
+          const item = { dlId, slug, nom: nom || slug, image: image || (window.currentAnimeInfo && window.currentAnimeInfo.image) || "", meta: newMeta, progress: pct };
+          if (idx >= 0) list[idx] = item;
+          else list.unshift(item);
+          if (list.length > 50) list = list.slice(0, 50);
+          localStorage.setItem("sb_anime_library", JSON.stringify(list));
+          if (currentTab === "anime" && animeSubTab === "library") afficherAnimes(list);
+        } catch {}
+      };
+      updateDl(`⏳ Préparation / Téléchargement... (${meta})`, 5);
+      let prepPct = 5;
+      const prepTimer = setInterval(() => {
+        if (prepPct < 85) {
+          prepPct = Math.min(85, prepPct + (prepPct < 50 ? 6 : 3));
+          updateDl(`⏳ Téléchargement en cours (${prepPct}%) • ${meta}`, prepPct);
+        }
+      }, 500);
+      try {
+        const resp = await fetch(url);
+        clearInterval(prepTimer);
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const total = parseInt(resp.headers.get("content-length") || "0", 10);
+        const reader = resp.body.getReader();
+        const chunks = [];
+        let received = 0;
+        let lastUi = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          received += value.length;
+          const now = Date.now();
+          if (now - lastUi > 350) {
+            lastUi = now;
+            const mb = (received / 1048576).toFixed(1);
+            if (total > 0) {
+              const pct = Math.min(99, Math.round((received / total) * 100));
+              updateDl(`⏳ ${pct}% (${mb} Mo) • ${meta}`, pct);
+            } else {
+              updateDl(`⏳ ${mb} Mo téléchargés... • ${meta}`, null);
+            }
+          }
+        }
+        const blob = new Blob(chunks);
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        updateDl(`✅ ${meta}`, 100);
+      } catch (e) {
+        clearInterval(prepTimer);
+        updateDl(`❌ Échec • ${meta}`, null);
+      }
+    }
+
+    function enregistrerTelechargementAnime(slug, nom, image, meta = "") {
+      try {
+        let list = JSON.parse(localStorage.getItem("sb_anime_library") || "[]");
+        list.unshift({
+          slug,
+          nom: nom || slug,
+          image: image || (window.currentAnimeInfo && window.currentAnimeInfo.image) || "",
+          meta: meta || "Téléchargé"
+        });
+        if (list.length > 50) list = list.slice(0, 50);
+        localStorage.setItem("sb_anime_library", JSON.stringify(list));
+      } catch {}
+    }
+
+    function ajouterHistoriqueAnime(slug, nom, image, meta = "", action = null) {
+      try {
+        let list = JSON.parse(localStorage.getItem("sb_anime_history") || "[]");
+        const prev = list.find(x => x.slug === slug);
+        list = list.filter(x => x.slug !== slug);
+        list.unshift({
+          slug,
+          nom: nom || (prev && prev.nom) || slug,
+          image: image || (prev && prev.image) || "",
+          meta: meta || (prev && prev.meta) || "Regardé récemment",
+          action: action || (prev && prev.action) || null
+        });
+        if (list.length > 50) list = list.slice(0, 50);
+        localStorage.setItem("sb_anime_history", JSON.stringify(list));
+      } catch {}
+    }
+
+    async function ouvrirAnime(slug, fromBack = false, autoAction = null) {
+      if (!fromBack && currentAnimeSlug && currentAnimeSlug !== slug && document.getElementById("modal").classList.contains("active")) {
+        animeModalStack.push(currentAnimeSlug);
+      }
+      currentAnimeSlug = slug;
+      ouvrirModal(slug, `<div class="status-msg">⏳ Chargement des saisons...</div>`);
+      try {
+        const r = await fetch(`${API_BASE}/api/anime/details?slug=${encodeURIComponent(slug)}`);
+        const data = await r.json();
+        const imgUrl = data.affiche || data.image || "";
+        window.currentAnimeInfo = { slug, nom: data.nom || slug, image: imgUrl };
+        ajouterHistoriqueAnime(slug, data.nom || slug, imgUrl, "");
+        document.getElementById("modal-title").textContent = data.nom || slug;
+        const saisons = data.saisons || [];
+        let html = `
+          <div style="display:flex;gap:14px;align-items:flex-start;margin-bottom:14px;flex-wrap:wrap;">
+            ${data.affiche ? `<img src="${data.affiche}" style="width:140px;height:auto;max-height:220px;object-fit:contain;border-radius:12px;flex-shrink:0;background:#1f2430;" />` : ""}
+            <div style="flex:1;min-width:200px;">
+              ${(data.genres && data.genres.length) ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${data.genres.map(g => `<span style="background:#1f2430;border:1px solid var(--border);color:#e5e7eb;padding:4px 10px;border-radius:8px;font-size:0.72rem;font-weight:700;">${g}</span>`).join("")}</div>` : ""}
+              ${data.synopsis ? `<div style="background:var(--card);border:1px solid var(--border);padding:12px;border-radius:12px;font-size:0.84rem;line-height:1.45;color:#d1d5db;"><b>📖 Synopsis :</b><br/>${data.synopsis}</div>` : ""}
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:12px;">
+            ${saisons.map((s, idx) => `<button onclick="chargerSaisonAnime('${slug}', ${idx}, this)" class="anime-s-btn" style="background:${idx===0?'var(--accent)':'var(--card)'};color:#fff;border:1px solid var(--border);padding:7px 14px;border-radius:18px;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;">${s.name || s.nom || 'Saison ' + (idx+1)}</button>`).join("")}
+            ${saisons.length ? `<button onclick="document.querySelectorAll('.anime-s-btn').forEach(b=>b.style.background='var(--card)');this.style.background='var(--accent)';chargerScansAnime('${slug}', '${(data.nom || slug).replace(/'/g, "\\'")}')" class="anime-s-btn" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:7px 14px;border-radius:18px;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;">📖 Scans</button>` : ""}
+          </div>
+          <div id="anime-season-body">${saisons.length ? '<div class="status-msg">⏳ Chargement des épisodes...</div>' : '<div class="status-msg">⏳ Chargement des chapitres (Scans)...</div>'}</div>
+          <div id="anime-similaires" style="margin-top:18px;border-top:1px solid var(--border);padding-top:14px;"></div>`;
+        document.getElementById("modal-body").innerHTML = html;
+        if (autoAction) {
+          if (autoAction.type === "scan") chargerScansAnime(slug, data.nom || slug);
+          else if ((autoAction.type === "season" || autoAction.type === "episode") && autoAction.saisonIdx !== undefined) {
+            chargerSaisonAnime(slug, autoAction.saisonIdx, null, autoAction);
+          }
+        }
+        if (saisons.length) {
+          chargerSaisonAnime(slug, 0);
+        } else {
+          chargerScansAnime(slug, data.nom || slug);
+        }
+        chargerSimilairesAnime(data.similaires || []);
+      } catch (e) {
+        document.getElementById("modal-body").innerHTML = `<div class="status-msg">❌ Erreur : ${e.message}</div>`;
+      }
+    }
+
+    async function chargerScansAnime(slug, nom) {
+      ajouterHistoriqueAnime(slug, nom, (window.currentAnimeInfo && window.currentAnimeInfo.image) || "", "📖 Scans", { type: "scan" });
+      const box = document.getElementById("anime-season-body");
+      if (!box) return;
+      try {
+        const r = await fetch(`${API_BASE}/api/anime/scans?slug=${encodeURIComponent(slug)}&nom=${encodeURIComponent(nom)}`);
+        const data = await r.json();
+        const chaps = data.chapters || {};
+        const keys = Object.keys(chaps);
+        if (!keys.length) {
+          box.innerHTML = `<div class="status-msg">📖 Aucun chapitre trouvé pour cette œuvre.</div>`;
+          return;
+        }
+        const labels = data.labels || {};
+        let html = `<div style="font-size:0.9rem;font-weight:700;margin-bottom:8px;">📖 Chapitres disponibles (${keys.length}) :</div>`;
+        html += `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(95px,1fr));gap:8px;max-height:220px;overflow-y:auto;margin-bottom:14px;">` +
+          keys.map(k => `<button onclick="lireChapitreScan('${encodeURIComponent(data.oeuvre)}', '${k}', ${chaps[k]}, '${labels[k] || k}')" style="background:var(--card);color:var(--text);border:1px solid var(--border);padding:8px 6px;border-radius:10px;font-size:0.8rem;font-weight:700;cursor:pointer;">Ch. ${labels[k] || k}</button>`).join("") +
+          `</div><div id="scan-reader"></div>`;
+        box.innerHTML = html;
+      } catch (e) {
+        box.innerHTML = `<div class="status-msg">❌ Erreur Scans : ${e.message}</div>`;
+      }
+    }
+
+    function lireChapitreScan(oeuvreEnc, chap, nbPages, label = chap) {
+      const reader = document.getElementById("scan-reader");
+      if (!reader) return;
+      const oeuvre = decodeURIComponent(oeuvreEnc);
+      let imgs = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+        <span style="font-size:0.95rem;font-weight:800;">📖 Chapitre ${label} (${nbPages} pages)</span>
+        <a href="javascript:void(0)" onclick="telechargerAvecProgression('${API_BASE}/api/anime/scan_download?oeuvre=${oeuvreEnc}&chap=${encodeURIComponent(chap)}&nb_pages=${nbPages}&label=${encodeURIComponent(label)}', '${(label + '.pdf').replace(/'/g, "\\'")}', (window.currentAnimeInfo&&window.currentAnimeInfo.slug)||'', (window.currentAnimeInfo&&window.currentAnimeInfo.nom)||'', (window.currentAnimeInfo&&window.currentAnimeInfo.image)||'', '📄 PDF • ${label.replace(/'/g, "\\'")}')" style="background:#16a34a;color:#fff;padding:7px 14px;border-radius:10px;font-size:0.8rem;font-weight:700;text-decoration:none;">⬇️ Télécharger PDF</a>
+      </div>`;
+      for (let i = 1; i <= nbPages; i++) {
+        const rawImg = `https://anime-sama.tv/s2/scans/${encodeURIComponent(oeuvre)}/${chap}/${i}.jpg`;
+        imgs += `<img src="${API_BASE}/api/anime/proxy?url=${encodeURIComponent(rawImg)}&ref=${encodeURIComponent('https://anime-sama.tv/')}" loading="lazy" style="width:100%;max-width:750px;display:block;margin:0 auto 6px;border-radius:6px;background:#111;" />`;
+      }
+      reader.innerHTML = imgs;
+      reader.scrollIntoView({ behavior: "smooth" });
+    }
+
+    function chargerSimilairesAnime(items) {
+      const div = document.getElementById("anime-similaires");
+      if (!div || !items || !items.length) return;
+      div.innerHTML = `<div style="font-size:0.95rem;font-weight:800;letter-spacing:0.5px;margin-bottom:10px;border-bottom:2px solid #2563eb;padding-bottom:6px;">ŒUVRES SIMILAIRES</div>` +
+        `<div style="display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;">` +
+        items.map(item => `
+          <div onclick="ouvrirAnime('${item.slug}')" style="position:relative;width:230px;height:130px;border-radius:12px;overflow:hidden;flex-shrink:0;cursor:pointer;background:#1f2430;border:1px solid var(--border);">
+            <img src="${item.image}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" />
+            <div style="position:absolute;inset:0;background:linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.15) 60%, transparent 100%);"></div>
+            <div style="position:absolute;top:8px;left:8px;display:flex;gap:4px;">${(item.badges && item.badges.length ? item.badges : ['ANIME']).map(b => `<span style="background:rgba(13,15,20,0.82);color:#fff;padding:2px 7px;border-radius:6px;font-size:0.65rem;font-weight:700;text-transform:uppercase;">${b}</span>`).join('')}</div>
+            <div style="position:absolute;bottom:10px;left:10px;right:10px;font-size:0.85rem;font-weight:800;color:#fff;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.title}</div>
+          </div>`).join("") +
+        `</div>`;
+    }
+
+    async function chargerSaisonAnime(slug, saisonIdx, btn = null, autoAction = null) {
+      window._pendingAutoAction = autoAction;
+      const sLabel = btn ? btn.textContent.trim() : `Saison / Film`;
+      window.currentAnimeSeason = { idx: saisonIdx, label: sLabel };
+      ajouterHistoriqueAnime(slug, (window.currentAnimeInfo && window.currentAnimeInfo.nom) || slug, (window.currentAnimeInfo && window.currentAnimeInfo.image) || "", sLabel, { type: "season", saisonIdx });
+      if (btn) {
+        document.querySelectorAll(".anime-s-btn").forEach(b => b.style.background = "var(--card)");
+        btn.style.background = "var(--accent)";
+      }
+      const box = document.getElementById("anime-season-body");
+      if (!box) return;
+      box.innerHTML = `<div class="status-msg">⏳ Chargement des épisodes...</div>`;
+      try {
+        const r = await fetch(`${API_BASE}/api/anime/season?slug=${encodeURIComponent(slug)}&saison=${saisonIdx}`);
+        const info = await r.json();
+        const langs = (info.languages && info.languages.length) ? info.languages : ["vostfr"];
+        const defaultLang = langs[0];
+        const count = (info.episodes_par_langue && info.episodes_par_langue[defaultLang]) || info.episodes_count || 12;
+        let html = `<div style="display:flex;gap:8px;margin-bottom:12px;">
+          ${langs.map(l => `<button onclick="afficherEpisodesLang('${slug}', ${saisonIdx}, '${l}', ${(info.episodes_par_langue && info.episodes_par_langue[l]) || count}, this)" class="anime-l-btn" style="background:${l===defaultLang?'#2563eb':'var(--card)'};color:#fff;border:1px solid var(--border);padding:6px 12px;border-radius:14px;font-size:0.78rem;font-weight:700;cursor:pointer;">${l.toUpperCase()}</button>`).join("")}
+        </div><div id="anime-ep-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px;"></div><div id="anime-players" style="margin-top:14px;"></div>`;
+        box.innerHTML = html;
+        afficherEpisodesLang(slug, saisonIdx, defaultLang, count);
+      } catch (e) {
+        box.innerHTML = `<div class="status-msg">❌ Erreur : ${e.message}</div>`;
+      }
+    }
+
+    function afficherEpisodesLang(slug, saisonIdx, lang, count, btn = null) {
+      if (btn) {
+        document.querySelectorAll(".anime-l-btn").forEach(b => b.style.background = "var(--card)");
+        btn.style.background = "#2563eb";
+      }
+      const grid = document.getElementById("anime-ep-grid");
+      if (!grid) return;
+      let html = "";
+      for (let i = 1; i <= count; i++) {
+        html += `<button onclick="chargerLiensAnime('${slug}', ${saisonIdx}, '${lang}', ${i})" style="background:var(--card);color:var(--text);border:1px solid var(--border);padding:10px 6px;border-radius:10px;font-size:0.82rem;font-weight:700;cursor:pointer;">Ep ${i}</button>`;
+      }
+      grid.innerHTML = html;
+      if (window._pendingAutoAction && window._pendingAutoAction.type === "episode") {
+        const act = window._pendingAutoAction;
+        window._pendingAutoAction = null;
+        chargerLiensAnime(slug, saisonIdx, act.lang || "vostfr", act.epNum || 1, act.time || 0, true);
+      }
+    }
+
+    async function chargerLiensAnime(slug, saisonIdx, lang = "vostfr", ep = 1, resumeTime = 0, autoPlay = false) {
+      const sLabel = (window.currentAnimeSeason && window.currentAnimeSeason.label) || `Saison ${saisonIdx + 1}`;
+      window.currentAnimeEp = { slug, saisonIdx, lang, ep, sLabel };
+      window.animeResumeTime = resumeTime || 0;
+      ajouterHistoriqueAnime(slug, (window.currentAnimeInfo && window.currentAnimeInfo.nom) || slug, (window.currentAnimeInfo && window.currentAnimeInfo.image) || "", `${sLabel} • Épisode ${ep} (${lang.toUpperCase()})`, { type: "episode", saisonIdx, lang, epNum: ep, time: resumeTime || 0 });
+      const pDiv = document.getElementById("anime-players");
+      if (!pDiv) return;
+      pDiv.innerHTML = `<div class="status-msg">⏳ Extraction des lecteurs et tailles pour Ep ${ep} (${lang.toUpperCase()})...</div>`;
+      const r = await fetch(`${API_BASE}/api/anime/links?slug=${encodeURIComponent(slug)}&saison=${saisonIdx}&lang=${encodeURIComponent(lang)}&ep=${ep}`);
+      const data = await r.json();
+      const allPlayers = data.players || [];
+      const withSize = allPlayers.filter(p => p.size_mb);
+      const players = withSize.length ? withSize : allPlayers;
+      let html = `<div style="font-size:0.9rem;font-weight:700;margin-bottom:8px;">🎬 Épisode ${ep} (${lang.toUpperCase()}) — Choisis un lecteur :</div>`;
+      html += `<video id="anime-video" controls playsinline style="width:100%;aspect-ratio:16/9;max-height:70vh;border-radius:12px;background:#000;margin-bottom:10px;display:none;"></video>`;
+      if (players.length) {
+        html += players.map((p, i) => {
+          const sizeLabel = p.size_mb ? `${p.size_mb} Mo` : (p.direct_url ? 'Stream HLS' : 'Externe');
+          const playBtn = p.direct_url
+            ? `<button onclick="choisirLecteurAnime('${p.direct_url.replace(/'/g, "\\'")}', this)" class="anime-p-btn" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:6px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">▶️ Lire</button>`
+            : `<a href="${p.embed_url}" target="_blank" style="color:var(--accent);font-size:0.8rem;font-weight:700;text-decoration:none;">🔗 Ouvrir</a>`;
+          const dlBtn = p.direct_url
+            ? `<a href="javascript:void(0)" onclick="telechargerAvecProgression('${API_BASE}/api/anime/download?url=${encodeURIComponent(p.direct_url)}&title=${encodeURIComponent(slug + '_ep' + ep)}', '${slug}_ep${ep}.mp4', '${slug}', (window.currentAnimeInfo&&window.currentAnimeInfo.nom)||'${slug}', (window.currentAnimeInfo&&window.currentAnimeInfo.image)||'', '🎬 ${sLabel.replace(/'/g, "\\'")} • Épisode ${ep} (${lang.toUpperCase()})')" style="background:#16a34a;color:#fff;padding:6px 10px;border-radius:8px;font-size:0.78rem;font-weight:700;text-decoration:none;">⬇️</a>`
+            : '';
+          return `<div class="format-item" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span>🔗 Lecteur ${i+1} • <b>${p.name}</b> <span style="color:var(--muted);font-size:0.8rem;">(${sizeLabel})</span></span>
+            <div style="display:flex;gap:6px;align-items:center;">${playBtn}${dlBtn}</div>
+          </div>`;
+        }).join("");
+      } else {
+        html += `<div class="status-msg">Aucun lecteur trouvé pour cet épisode.</div>`;
+      }
+      pDiv.innerHTML = html;
+      if (autoPlay || resumeTime > 0) {
+        const firstDirect = players.find(p => p.direct_url);
+        if (firstDirect) {
+          choisirLecteurAnime(firstDirect.direct_url, null);
+        }
+      }
+    }
+
+    let animeHls = null;
+    function choisirLecteurAnime(url, btn) {
+      const v = document.getElementById("anime-video");
+      if (v) {
+        v.style.display = "block";
+        if (animeHls) { animeHls.destroy(); animeHls = null; }
+        v.onloadedmetadata = () => {
+          if (window.animeResumeTime > 0) {
+            v.currentTime = window.animeResumeTime;
+            window.animeResumeTime = 0;
+          }
+        };
+        let lastSavedT = 0;
+        v.ontimeupdate = () => {
+          const cur = Math.floor(v.currentTime || 0);
+          if (cur > 0 && Math.abs(cur - lastSavedT) >= 3 && window.currentAnimeEp) {
+            lastSavedT = cur;
+            const e = window.currentAnimeEp;
+            ajouterHistoriqueAnime(e.slug, (window.currentAnimeInfo && window.currentAnimeInfo.nom) || e.slug, (window.currentAnimeInfo && window.currentAnimeInfo.image) || "", `${e.sLabel} • Épisode ${e.ep} (${e.lang.toUpperCase()})`, { type: "episode", saisonIdx: e.saisonIdx, lang: e.lang, epNum: e.ep, time: cur });
+          }
+        };
+        if (url.includes(".m3u8") && window.Hls && Hls.isSupported()) {
+          animeHls = new Hls();
+          animeHls.loadSource(url);
+          animeHls.attachMedia(v);
+          animeHls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {}));
+        } else {
+          v.src = url;
+          v.play().catch(() => {});
+        }
+      }
+      document.querySelectorAll(".anime-p-btn").forEach(b => b.style.background = "var(--card)");
+      if (btn) btn.style.background = "#2563eb";
+    }
+
+    function ouvrirModal(title, bodyHtml) {
+      document.getElementById("modal-title").textContent = title;
+      document.getElementById("modal-body").innerHTML = bodyHtml;
+      document.getElementById("modal").classList.add("active");
+    }
+
+    function lireMedia(type, url) {
+      const container = document.getElementById("player-container");
+      if (!container) return;
+      if (type === "video") {
+        container.innerHTML = `<video src="${url}" controls autoplay playsinline style="width:100%;border-radius:12px;max-height:240px;background:#000;"></video>`;
+      } else {
+        container.innerHTML = `<audio src="${url}" controls autoplay style="width:100%;"></audio>`;
+      }
+    }
+
+    function fermerModal() {
+      const v = document.getElementById("yt-video");
+      if (v) { v.pause(); v.removeAttribute("src"); v.load(); }
+      document.getElementById("modal-body").innerHTML = "";
+      document.getElementById("modal").classList.remove("active");
+    }
+
+    const SUGGESTION_TOPICS = [
+      "tendances clips musique france",
+      "afrobeat nouveaute clip",
+      "rap francais 2026 clip",
+      "gaming fr best of",
+      "documentaire histoire science",
+      "humour stand up fr",
+      "tech smartphone ia nouveautes",
+      "sport football highlights",
+      "cinema bande annonce vf",
+      "cuisine recette facile",
+      "voyage vlog decouverte",
+      "nba basketball highlights",
+      "documentaire animaux nature",
+      "pop hits music video",
+      "science espace univers",
+      "lofi chill beats"
+    ];
+    let shownUrls = new Set();
+    let suggestionIndex = 0;
+    let isLoadingMore = false;
+
+    async function chargerLotMixte() {
+      const hist = getStore("history");
+      let picks = [];
+      if (hist.length > 0) {
+        const randHist = hist[Math.floor(Math.random() * Math.min(hist.length, 6))];
+        const habitTopic = (randHist.title || "").split("(")[0].split("[")[0].trim().slice(0, 30);
+        if (habitTopic) picks.push(habitTopic);
+      }
+      const randomTopics = [...SUGGESTION_TOPICS].sort(() => Math.random() - 0.5).slice(0, 3 - picks.length);
+      picks = [...picks, ...randomTopics];
+      const responses = await Promise.all(
+        picks.map(q => fetch(`${API_BASE}/api/youtube/search?q=${encodeURIComponent(q)}&limit=5`).then(r => r.json()).catch(() => ({ results: [] })))
+      );
+      const mixed = responses
+        .flatMap(d => d.results || [])
+        .filter(item => {
+          if (!item || !item.url || shownUrls.has(item.url)) return false;
+          shownUrls.add(item.url);
+          return true;
+        })
+        .sort(() => Math.random() - 0.5);
+      return mixed;
+    }
+
+    async function chargerSuggestionsYoutube() {
+      const resDiv = document.getElementById("results");
+      resDiv.innerHTML = `<div class="status-msg">⏳ Chargement des suggestions...</div>`;
+      shownUrls.clear();
+      try {
+        const items = await chargerLotMixte();
+        if (currentTab !== "youtube" || currentSubTab !== "search") return;
+        afficherYoutube(items);
+      } catch (e) {
+        if (currentTab === "youtube" && currentSubTab === "search") {
+          resDiv.innerHTML = `<div class="status-msg">Tape un titre pour rechercher.</div>`;
+        }
+      }
+    }
+
+    let ytSearchOffset = 20;
+    async function chargerPlusSuggestions() {
+      if (isLoadingMore || currentTab !== "youtube" || currentSubTab !== "search") return;
+      const qVal = document.getElementById("search-input").value.trim();
+      const grid = document.querySelector(".yt-grid");
+      if (!grid) return;
+
+      isLoadingMore = true;
+      try {
+        let items = [];
+        if (qVal !== "") {
+          const r = await fetch(`${API_BASE}/api/youtube/search?q=${encodeURIComponent(qVal)}&limit=20&offset=${ytSearchOffset}`);
+          const data = await r.json();
+          items = (data.results || []).filter(it => !shownUrls.has(it.url));
+          items.forEach(it => shownUrls.add(it.url));
+          ytSearchOffset += 20;
+        } else {
+          items = await chargerLotMixte();
+        }
+        grid.insertAdjacentHTML("beforeend", items.map(item => {
+          const safeTitle = (item.title || "").replace(/'/g, "");
+          const safeThumb = (item.thumbnail || "").replace(/'/g, "");
+          const safeChan = (item.channel || "YouTube").replace(/'/g, "");
+          return `
+            <div class="yt-card" onclick="ouvrirFormatsYoutube('${item.url}', '${safeTitle}', '${safeThumb}', '${safeChan}')">
+              <img src="${item.thumbnail}" alt="" />
+              <div class="yt-card-body">
+                <div style="min-width:0;flex:1;">
+                  <div class="yt-card-title">${item.title}</div>
+                  <div class="yt-card-sub">${item.channel}</div>
+                </div>
+                <button class="btn-dl" onclick="event.stopPropagation(); ouvrirFormatsYoutube('${item.url}', '${safeTitle}', '${safeThumb}', '${safeChan}')">⬇️</button>
+              </div>
+            </div>
+          `;
+        }).join(""));
+      } catch (e) {
+      } finally {
+        isLoadingMore = false;
+      }
+    }
+
+    window.addEventListener("scroll", () => {
+      if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 400) {
+        chargerPlusSuggestions();
+      }
+    });
+
+    async function chargerAccueilFilms() {
+      const resDiv = document.getElementById("results");
+      resDiv.innerHTML = `<div class="status-msg">⏳ Chargement des Films & Séries...</div>`;
+      try {
+        const r = await fetch(`${API_BASE}/api/films/home`);
+        const data = await r.json();
+        const movies = data.movies || [];
+        const series = data.series || [];
+        const renderSection = (title, items) => {
+          if (!items.length) return "";
+          return `
+            <div style="margin-bottom:22px;">
+              <div style="font-size:0.95rem;font-weight:800;letter-spacing:0.5px;margin-bottom:10px;border-bottom:2px solid #2563eb;padding-bottom:6px;">${title}</div>
+              <div class="yt-grid">
+                ${items.map(item => `
+                  <div class="yt-card" onclick='ouvrirFilm(${JSON.stringify(item).replace(/'/g, "&#39;")})'>
+                    <img src="${item.image}" alt="" style="object-fit:cover;background:#1f2430;" />
+                    <div class="yt-card-body">
+                      <div style="min-width:0;flex:1;">
+                        <div class="yt-card-title">${item.title}</div>
+                        <div class="yt-card-sub">${item.type === 'movie' ? '🎬 Film' : '📺 Série'} • ${item.year || ''} ${item.rating ? '• ⭐ ' + item.rating : ''}</div>
+                      </div>
+                      <button class="btn-dl">▶️</button>
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            </div>`;
+        };
+        resDiv.innerHTML = renderSection("🎬 FILMS POPULAIRES", movies) + renderSection("📺 SÉRIES POPULAIRES", series) || `<div class="status-msg">Aucun film ou série trouvé.</div>`;
+      } catch (e) {
+        resDiv.innerHTML = `<div class="status-msg">❌ Erreur chargement Films & Séries.</div>`;
+      }
+    }
+
+    function afficherFilms(items) {
+      const resDiv = document.getElementById("results");
+      if (!items.length) {
+        resDiv.innerHTML = `<div class="status-msg">Aucun film ou série trouvé.</div>`;
+        return;
+      }
+      resDiv.innerHTML = `<div class="yt-grid">` + items.map(item => `
+        <div class="yt-card" onclick='ouvrirFilm(${JSON.stringify(item).replace(/'/g, "&#39;")})'>
+          <img src="${item.image}" alt="" style="object-fit:cover;background:#1f2430;" />
+          <div class="yt-card-body">
+            <div style="min-width:0;flex:1;">
+              <div class="yt-card-title">${item.title}</div>
+              <div class="yt-card-sub">${item.type === 'movie' ? '🎬 Film' : '📺 Série'} • ${item.year || ''} ${item.rating ? '• ⭐ ' + item.rating : ''}</div>
+            </div>
+            <button class="btn-dl">▶️</button>
+          </div>
+        </div>
+      `).join("") + `</div>`;
+    }
+
+    function getFilmEmbedUrl(type, id, player = 1, s = 1, e = 1) {
+      const eid = encodeURIComponent(id);
+      if (player === 1) return type === "movie" ? `https://vidsrc.cc/v2/embed/movie/${eid}` : `https://vidsrc.cc/v2/embed/tv/${eid}/${s}/${e}`;
+      if (player === 2) return type === "movie" ? `https://vidsrc.me/embed/movie?imdb=${eid}` : `https://vidsrc.me/embed/tv?imdb=${eid}&season=${s}&episode=${e}`;
+      return type === "movie" ? `https://vidsrc.to/embed/movie/${eid}` : `https://vidsrc.to/embed/tv/${eid}/${s}/${e}`;
+    }
+
+    function changerLecteurFilm(player, btn) {
+      window._filmPlayer = player;
+      document.querySelectorAll(".film-p-btn").forEach(b => b.style.background = "var(--card)");
+      if (btn) btn.style.background = "#2563eb";
+      const ifr = document.getElementById("film-iframe");
+      if (ifr && window._filmCtx) {
+        const c = window._filmCtx;
+        ifr.src = getFilmEmbedUrl(c.type, c.id, player, c.s || 1, c.e || 1);
+      }
+    }
+
+    async function ouvrirFilm(item) {
+      window._filmPlayer = 1;
+      window._filmCtx = { type: item.type, id: item.id, s: 1, e: 1 };
+      const embedUrl = getFilmEmbedUrl(item.type, item.id, 1, 1, 1);
+      const cleanSummary = (item.summary || "").replace(/<[^>]*>/g, "");
+      const html = `
+        <div style="display:flex;gap:14px;align-items:flex-start;margin-bottom:14px;flex-wrap:wrap;">
+          ${item.image ? `<img src="${item.image}" style="width:120px;border-radius:12px;flex-shrink:0;" />` : ""}
+          <div style="flex:1;min-width:200px;">
+            <div style="font-size:0.85rem;color:var(--muted);margin-bottom:8px;">${item.type === 'movie' ? '🎬 Film' : '📺 Série'} • ${item.year || ''} ${item.rating ? '• ⭐ ' + item.rating : ''}</div>
+            ${(item.genres && item.genres.length) ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">${item.genres.map(g => `<span style="background:#1f2430;color:#cbd5e1;padding:3px 8px;border-radius:8px;font-size:0.75rem;font-weight:700;">${g}</span>`).join("")}</div>` : ""}
+            ${cleanSummary ? `<div style="font-size:0.84rem;color:#cbd5e1;line-height:1.45;">${cleanSummary}</div>` : ""}
+          </div>
+        </div>
+        ${item.type === "series" ? `<div id="series-episodes-box" style="margin-bottom:12px;"><div class="status-msg" style="padding:8px;">⏳ Chargement des saisons et épisodes...</div></div>` : ""}
+        <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+          <button onclick="changerLecteurFilm(1, this)" class="film-p-btn" style="background:#2563eb;color:#fff;border:1px solid var(--border);padding:5px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">🔗 Lecteur 1</button>
+          <button onclick="changerLecteurFilm(2, this)" class="film-p-btn" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:5px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">🔗 Lecteur 2</button>
+          <button onclick="changerLecteurFilm(3, this)" class="film-p-btn" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:5px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">🔗 Lecteur 3</button>
+        </div>
+        <iframe id="film-iframe" src="${embedUrl}" allowfullscreen frameborder="0" style="width:100%;aspect-ratio:16/9;border-radius:12px;background:#000;"></iframe>
+      `;
+      ouvrirModal(item.title, html);
+      if (item.type === "series") {
+        try {
+          const r = await fetch(`${API_BASE}/api/films/episodes?tvmaze_id=${encodeURIComponent(item.tvmaze_id || '')}&imdb_id=${encodeURIComponent(item.id || '')}`);
+          const data = await r.json();
+          const seasons = data.seasons || {};
+          const sKeys = Object.keys(seasons);
+          const box = document.getElementById("series-episodes-box");
+          if (!box) return;
+          if (!sKeys.length) { box.innerHTML = ""; return; }
+          window._seriesSeasons = seasons;
+          window._seriesImdb = item.id;
+          box.innerHTML = `
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              ${sKeys.map((s, i) => `<button onclick="afficherEpisodesSerie('${s}', this)" class="series-s-btn" style="background:${i===0?'#2563eb':'var(--card)'};color:#fff;border:1px solid var(--border);padding:5px 12px;border-radius:10px;font-size:0.78rem;font-weight:700;cursor:pointer;">Saison ${s} (${seasons[s].length} ép.)</button>`).join("")}
+            </div>
+            <div id="series-ep-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px;max-height:160px;overflow-y:auto;"></div>
+          `;
+          afficherEpisodesSerie(sKeys[0]);
+        } catch {}
+      }
+    }
+
+    function afficherEpisodesSerie(sNum, btn = null) {
+      if (btn) {
+        document.querySelectorAll(".series-s-btn").forEach(b => b.style.background = "var(--card)");
+        btn.style.background = "#2563eb";
+      }
+      const eps = (window._seriesSeasons && window._seriesSeasons[sNum]) || [];
+      const grid = document.getElementById("series-ep-grid");
+      if (!grid) return;
+      grid.innerHTML = eps.map(ep => `
+        <button onclick="window._filmCtx={type:'series',id:window._seriesImdb,s:${sNum},e:${ep.number}};document.getElementById('film-iframe').src=getFilmEmbedUrl('series',window._seriesImdb,window._filmPlayer||1,${sNum},${ep.number})" title="${(ep.name || '').replace(/"/g, '&quot;')}" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:7px 4px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">Ep ${ep.number}</button>
+      `).join("");
+    }
+
+    document.getElementById("search-input").addEventListener("keypress", (e) => {
+      if (e.key === "Enter") lancerRecherche();
+    });
+
+    chargerSuggestionsYoutube();
+  </script>
+</body>
+</html>
