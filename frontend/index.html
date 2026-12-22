@@ -578,12 +578,19 @@
       saveStore("history", currentPlayingItem);
       ouvrirModal(title || "Formats disponibles", `<div class="status-msg">⏳ Extraction des liens...</div>`);
       try {
-        const r = await fetch(`${API_BASE}/api/youtube/formats?url=${encodeURIComponent(url)}`);
-        const data = await r.json();
+        let data = { id: (url.split("v=")[1] || "").split("&")[0], title, thumbnail: thumb, channel, video_formats: [] };
+        if (IS_APK) {
+          const streams = await ytStreamsNative(data.id);
+          data.video_formats = streams.video_formats;
+          data.direct_url = streams.direct_url;
+        } else {
+          const r = await fetch(`${API_BASE}/api/youtube/formats?url=${encodeURIComponent(url)}`);
+          data = await r.json();
+        }
         const vidId = data.id || (url.split("v=")[1] || "").split("&")[0];
-        const videoUrl = vidId
-          ? `${API_BASE}/api/youtube/play?id=${encodeURIComponent(vidId)}`
-          : ((data.video_formats && data.video_formats.length > 0) ? data.video_formats[0].url : "");
+        const videoUrl = IS_APK
+          ? (data.direct_url || "")
+          : (vidId ? `${API_BASE}/api/youtube/play?id=${encodeURIComponent(vidId)}` : ((data.video_formats && data.video_formats.length > 0) ? data.video_formats[0].url : ""));
         const itemJson = JSON.stringify({ url, title: title || data.title || "Vidéo", thumbnail: data.thumbnail || thumb, channel }).replace(/'/g, "&#39;");
         let html = `<div id="player-container" style="margin-bottom:12px;">
           ${videoUrl ? `<video id="yt-video" src="${videoUrl}" controls autoplay playsinline preload="auto" onerror="fallbackYtPlayer(this, '${vidId}')" style="width:100%;max-height:55vh;border-radius:12px;background:#000;"></video>` : ""}
@@ -1477,6 +1484,23 @@
         chargerPlusSuggestions();
       }
     });
+
+    async function ytStreamsNative(vidId) {
+      const pipedHosts = ["https://pipedapi.kavin.rocks", "https://pipedapi.adminforge.de", "https://api.piped.private.coffee"];
+      for (const host of pipedHosts) {
+        try {
+          const txt = await capFetchText(`${host}/streams/${encodeURIComponent(vidId)}`);
+          const d = JSON.parse(txt);
+          const streams = (d.videoStreams || []).filter(s => !s.videoOnly && s.url);
+          const best = streams.find(s => s.quality === "720p") || streams.find(s => s.quality === "360p") || streams[0];
+          return {
+            direct_url: (best && best.url) || d.hls || "",
+            video_formats: streams.map(s => ({ quality: s.quality || "MP4", ext: (s.format || "mp4").toLowerCase(), url: s.url }))
+          };
+        } catch {}
+      }
+      return { direct_url: "", video_formats: [] };
+    }
 
     async function ytSearchNative(q) {
       const pipedHosts = ["https://pipedapi.kavin.rocks", "https://pipedapi.adminforge.de", "https://api.piped.private.coffee"];
