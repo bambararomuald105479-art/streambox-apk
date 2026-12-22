@@ -1468,9 +1468,28 @@
       }
     });
 
-    function fallbackYtPlayer(vidEl, vidId) {
+    async function fallbackYtPlayer(vidEl, vidId) {
       if (!vidEl || !vidId || vidEl.dataset.fallbackDone) return;
       vidEl.dataset.fallbackDone = "1";
+      const pipedHosts = [
+        "https://pipedapi.kavin.rocks",
+        "https://pipedapi.adminforge.de",
+        "https://api.piped.private.coffee"
+      ];
+      for (const host of pipedHosts) {
+        try {
+          const txt = await capFetchText(`${host}/streams/${encodeURIComponent(vidId)}`);
+          const d = JSON.parse(txt);
+          const streams = (d.videoStreams || []).filter(s => !s.videoOnly && s.url);
+          const best = streams.find(s => s.quality === "720p") || streams.find(s => s.quality === "360p") || streams[0];
+          const streamUrl = (best && best.url) || d.hls;
+          if (streamUrl) {
+            vidEl.src = streamUrl;
+            vidEl.play().catch(() => {});
+            return;
+          }
+        } catch {}
+      }
       const box = vidEl.parentElement;
       if (box) {
         box.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(vidId)}?autoplay=1&rel=0" allowfullscreen allow="autoplay; encrypted-media" frameborder="0" style="width:100%;aspect-ratio:16/9;max-height:55vh;border-radius:12px;background:#000;"></iframe>`;
