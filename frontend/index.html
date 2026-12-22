@@ -970,6 +970,16 @@
     }
 
     async function telechargerYoutubeAvecProgression(url, filename, itemObj, metaLabel = "") {
+      if (IS_APK) {
+        try {
+          let list = JSON.parse(localStorage.getItem("sb_downloads") || "[]");
+          list.unshift(Object.assign({}, itemObj, { dlId: "ytdl_" + Date.now(), auteur: "✅ " + metaLabel, progress: 100 }));
+          if (list.length > 50) list = list.slice(0, 50);
+          localStorage.setItem("sb_downloads", JSON.stringify(list));
+        } catch {}
+        window.open(url, "_system");
+        return;
+      }
       const dlId = "ytdl_" + Date.now();
       const origAuthor = itemObj.auteur || itemObj.channel || "";
       const updateDl = (statusText, pct = null) => {
@@ -1036,6 +1046,16 @@
     }
 
     async function telechargerAvecProgression(url, filename, slug, nom, image, meta = "") {
+      if (IS_APK) {
+        try {
+          let list = JSON.parse(localStorage.getItem("sb_anime_library") || "[]");
+          list.unshift({ dlId: "dl_" + Date.now(), slug, nom: nom || slug, image: image || (window.currentAnimeInfo && window.currentAnimeInfo.image) || "", meta: "✅ " + meta, progress: 100 });
+          if (list.length > 50) list = list.slice(0, 50);
+          localStorage.setItem("sb_anime_library", JSON.stringify(list));
+        } catch {}
+        window.open(url, "_system");
+        return;
+      }
       const dlId = "dl_" + Date.now();
       const updateDl = (newMeta, pct = null) => {
         try {
@@ -1493,10 +1513,27 @@
           const d = JSON.parse(txt);
           const streams = (d.videoStreams || []).filter(s => !s.videoOnly && s.url);
           const best = streams.find(s => s.quality === "720p") || streams.find(s => s.quality === "360p") || streams[0];
-          return {
-            direct_url: (best && best.url) || d.hls || "",
-            video_formats: streams.map(s => ({ quality: s.quality || "MP4", ext: (s.format || "mp4").toLowerCase(), url: s.url }))
-          };
+          if ((best && best.url) || d.hls) {
+            return {
+              direct_url: (best && best.url) || d.hls || "",
+              video_formats: streams.map(s => ({ quality: s.quality || "MP4", ext: (s.format || "mp4").toLowerCase(), url: s.url }))
+            };
+          }
+        } catch {}
+      }
+      const invHosts = ["https://inv.nadeko.net", "https://invidious.nerdvpn.de", "https://iv.datura.network"];
+      for (const host of invHosts) {
+        try {
+          const txt = await capFetchText(`${host}/api/v1/videos/${encodeURIComponent(vidId)}`);
+          const d = JSON.parse(txt);
+          const fmts = (d.formatStreams || []).filter(s => s.url);
+          const best = fmts.find(s => (s.qualityLabel || "").includes("720")) || fmts[0];
+          if (best && best.url) {
+            return {
+              direct_url: best.url,
+              video_formats: fmts.map(s => ({ quality: s.qualityLabel || "MP4", ext: "mp4", url: s.url }))
+            };
+          }
         } catch {}
       }
       return { direct_url: "", video_formats: [] };
