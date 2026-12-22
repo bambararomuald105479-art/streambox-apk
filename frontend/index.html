@@ -606,21 +606,24 @@
         </div>`;
         if (data.video_formats && data.video_formats.length > 0) {
           data.video_formats.forEach(f => {
+            const dlUrl = (IS_APK && f.url) ? f.url : `${API_BASE}/api/youtube/download?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "video")}`;
             html += `<div class="format-item">
               <span>🎬 Vidéo ${f.quality} (${f.ext.toUpperCase()})</span>
-              <a href="javascript:void(0)" onclick='telechargerYoutubeAvecProgression("${API_BASE}/api/youtube/download?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "video")}", "${(title || "video").replace(/[^a-zA-Z0-9_-]/g, "_")}.mp4", ${itemJson}, "🎬 Vidéo ${f.quality}")'>⬇️ Télécharger</a>
+              <a href="javascript:void(0)" onclick='telechargerYoutubeAvecProgression("${dlUrl.replace(/"/g, '\\"')}", "${(title || "video").replace(/[^a-zA-Z0-9_-]/g, "_")}.mp4", ${itemJson}, "🎬 Vidéo ${f.quality}")'>⬇️ Télécharger</a>
             </div>`;
           });
         } else if (vidId) {
+          const dlUrl = (IS_APK && data.direct_url) ? data.direct_url : `${API_BASE}/api/youtube/download?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "video")}`;
           html += `<div class="format-item">
             <span>🎬 Vidéo (MP4)</span>
-            <a href="javascript:void(0)" onclick='telechargerYoutubeAvecProgression("${API_BASE}/api/youtube/download?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "video")}", "${(title || "video").replace(/[^a-zA-Z0-9_-]/g, "_")}.mp4", ${itemJson}, "🎬 Vidéo MP4")'>⬇️ Télécharger</a>
+            <a href="javascript:void(0)" onclick='telechargerYoutubeAvecProgression("${dlUrl.replace(/"/g, '\\"')}", "${(title || "video").replace(/[^a-zA-Z0-9_-]/g, "_")}.mp4", ${itemJson}, "🎬 Vidéo MP4")'>⬇️ Télécharger</a>
           </div>`;
         }
         if (vidId) {
+          const audUrl = (IS_APK && data.audio_url) ? data.audio_url : `${API_BASE}/api/youtube/audio?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "audio")}`;
           html += `<div class="format-item">
             <span>🎵 Audio (M4A)</span>
-            <a href="javascript:void(0)" onclick='telechargerYoutubeAvecProgression("${API_BASE}/api/youtube/audio?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "audio")}", "${(title || "audio").replace(/[^a-zA-Z0-9_-]/g, "_")}.m4a", ${itemJson}, "🎵 Audio M4A")'>⬇️ Télécharger</a>
+            <a href="javascript:void(0)" onclick='telechargerYoutubeAvecProgression("${audUrl.replace(/"/g, '\\"')}", "${(title || "audio").replace(/[^a-zA-Z0-9_-]/g, "_")}.m4a", ${itemJson}, "🎵 Audio M4A")'>⬇️ Télécharger</a>
           </div>`;
         }
         document.getElementById("modal-body").innerHTML = html + `<div id="similar-videos" style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px;"></div><div id="genre-suggestions" style="margin-top:16px;"><div class="status-msg" style="padding:12px;">⏳ Chargement des suggestions...</div></div>`;
@@ -1506,6 +1509,44 @@
     });
 
     async function ytStreamsNative(vidId) {
+      if (IS_APK && window.Capacitor?.Plugins?.CapacitorHttp) {
+        try {
+          const res = await window.Capacitor.Plugins.CapacitorHttp.post({
+            url: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            headers: {
+              "Content-Type": "application/json",
+              "User-Agent": "com.google.android.youtube/19.09.37 (Linux; U; Android 13) gzip"
+            },
+            data: {
+              videoId: vidId,
+              context: {
+                client: {
+                  clientName: "ANDROID",
+                  clientVersion: "19.09.37",
+                  androidSdkVersion: 33,
+                  hl: "fr",
+                  gl: "FR"
+                }
+              }
+            }
+          });
+          const d = typeof res.data === "string" ? JSON.parse(res.data) : res.data;
+          const sd = d && d.streamingData;
+          if (sd) {
+            const fmts = (sd.formats || []).filter(f => f.url);
+            const afmts = (sd.adaptiveFormats || []).filter(f => f.url);
+            const bestVid = fmts.find(f => (f.qualityLabel || "").includes("720")) || fmts[fmts.length - 1] || fmts[0];
+            const bestAud = afmts.find(f => (f.mimeType || "").includes("audio/mp4")) || afmts.find(f => (f.mimeType || "").includes("audio/"));
+            if (bestVid || sd.hlsManifestUrl) {
+              return {
+                direct_url: (bestVid && bestVid.url) || sd.hlsManifestUrl || "",
+                audio_url: (bestAud && bestAud.url) || "",
+                video_formats: fmts.map(f => ({ quality: f.qualityLabel || "MP4", ext: "mp4", url: f.url }))
+              };
+            }
+          }
+        } catch {}
+      }
       const pipedHosts = ["https://pipedapi.kavin.rocks", "https://pipedapi.adminforge.de", "https://api.piped.private.coffee"];
       for (const host of pipedHosts) {
         try {
