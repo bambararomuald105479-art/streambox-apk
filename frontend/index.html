@@ -403,13 +403,23 @@
 
       try {
         if (currentTab === "youtube") {
-          const r = await fetch(`${API_BASE}/api/youtube/search?q=${encodeURIComponent(q)}`);
-          const data = await r.json();
-          afficherYoutube(data.results || []);
+          if (IS_APK) {
+            const items = await ytSearchNative(q);
+            afficherYoutube(items);
+          } else {
+            const r = await fetch(`${API_BASE}/api/youtube/search?q=${encodeURIComponent(q)}`);
+            const data = await r.json();
+            afficherYoutube(data.results || []);
+          }
         } else if (currentTab === "anime") {
-          const r = await fetch(`${API_BASE}/api/anime/search?q=${encodeURIComponent(q)}`);
-          const data = await r.json();
-          afficherAnimes(data.results || []);
+          if (IS_APK) {
+            const items = await animeSearchNative(q);
+            afficherAnimes(items);
+          } else {
+            const r = await fetch(`${API_BASE}/api/anime/search?q=${encodeURIComponent(q)}`);
+            const data = await r.json();
+            afficherAnimes(data.results || []);
+          }
         } else if (currentTab === "books") {
           const r = await fetch(`${API_BASE}/api/books/search?q=${encodeURIComponent(q)}`);
           const data = await r.json();
@@ -1467,6 +1477,54 @@
         chargerPlusSuggestions();
       }
     });
+
+    async function ytSearchNative(q) {
+      const pipedHosts = ["https://pipedapi.kavin.rocks", "https://pipedapi.adminforge.de", "https://api.piped.private.coffee"];
+      for (const host of pipedHosts) {
+        try {
+          const txt = await capFetchText(`${host}/search?q=${encodeURIComponent(q)}&filter=videos`);
+          const d = JSON.parse(txt);
+          const items = (d.items || []).filter(x => x.url && x.url.includes("v=")).map(x => {
+            const id = (x.url.split("v=")[1] || "").split("&")[0];
+            return {
+              id,
+              title: x.title || "",
+              channel: x.uploaderName || "",
+              duration: x.duration || 0,
+              thumbnail: x.thumbnail || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+              url: `https://www.youtube.com/watch?v=${id}`
+            };
+          });
+          if (items.length) return items;
+        } catch {}
+      }
+      return [];
+    }
+
+    async function animeSearchNative(q) {
+      try {
+        const html = await capFetchText(`https://anime-sama.tv/catalogue/?search=${encodeURIComponent(q)}`);
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const results = [];
+        const seen = new Set();
+        doc.querySelectorAll("#list_catalog a[href*='/catalogue/'], a.card-base[href*='/catalogue/'], div.catalog-card a[href*='/catalogue/']").forEach(a => {
+          const href = a.getAttribute("href") || "";
+          const slug = href.replace(/\/+$/, "").split("/").pop();
+          if (!slug || seen.has(slug) || slug.includes("?")) return;
+          seen.add(slug);
+          const img = a.querySelector("img");
+          const titleEl = a.querySelector("h1, h2, h3, p");
+          results.push({
+            slug,
+            nom: titleEl ? titleEl.textContent.trim() : slug.replace(/-/g, " "),
+            image: img ? (img.getAttribute("src") || "") : ""
+          });
+        });
+        return results;
+      } catch {
+        return [];
+      }
+    }
 
     async function fallbackYtPlayer(vidEl, vidId) {
       if (!vidEl || !vidId || vidEl.dataset.fallbackDone) return;
