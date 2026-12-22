@@ -186,7 +186,7 @@
 
   <script>
     const IS_APK = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-    const API_BASE = (location.hostname === "localhost" && !location.port) ? "https://p3ooi9oa-fastapi-streambox.apps-5.websson.cloud" : "";
+    const API_BASE = (location.protocol === "file:" || (location.hostname === "localhost" && !location.port)) ? "https://zounogho-djento.hf.space/sb" : "";
 
     async function capFetchText(url, headers = {}) {
       if (IS_APK && window.Capacitor?.Plugins?.CapacitorHttp) {
@@ -593,7 +593,9 @@
           : (vidId ? `${API_BASE}/api/youtube/play?id=${encodeURIComponent(vidId)}` : ((data.video_formats && data.video_formats.length > 0) ? data.video_formats[0].url : ""));
         const itemJson = JSON.stringify({ url, title: title || data.title || "Vidéo", thumbnail: data.thumbnail || thumb, channel }).replace(/'/g, "&#39;");
         let html = `<div id="player-container" style="margin-bottom:12px;">
-          ${videoUrl ? `<video id="yt-video" src="${videoUrl}" controls autoplay playsinline preload="auto" onerror="fallbackYtPlayer(this, '${vidId}')" style="width:100%;max-height:55vh;border-radius:12px;background:#000;"></video>` : ""}
+          ${videoUrl
+            ? `<video id="yt-video" src="${videoUrl}" controls autoplay playsinline preload="auto" onerror="fallbackYtPlayer(this, '${vidId}')" style="width:100%;max-height:55vh;border-radius:12px;background:#000;"></video>`
+            : (vidId ? `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(vidId)}?autoplay=1&rel=0" allowfullscreen allow="autoplay; encrypted-media" frameborder="0" style="width:100%;aspect-ratio:16/9;max-height:55vh;border-radius:12px;background:#000;"></iframe>` : "")}
         </div>
         <div style="display:flex;gap:8px;margin-bottom:10px;">
           ${playHistoryStack.length > 1 ? `<button onclick="videoPrecedente()" style="flex:1;background:var(--card);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:10px;font-size:0.85rem;font-weight:700;cursor:pointer;">⏮️ Précédent</button>` : ""}
@@ -1510,42 +1512,44 @@
 
     async function ytStreamsNative(vidId) {
       if (IS_APK && window.Capacitor?.Plugins?.CapacitorHttp) {
-        try {
-          const res = await window.Capacitor.Plugins.CapacitorHttp.post({
-            url: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
-            headers: {
-              "Content-Type": "application/json",
-              "User-Agent": "com.google.android.youtube/19.09.37 (Linux; U; Android 13) gzip"
-            },
-            data: {
-              videoId: vidId,
-              context: {
-                client: {
-                  clientName: "ANDROID",
-                  clientVersion: "19.09.37",
-                  androidSdkVersion: 33,
-                  hl: "fr",
-                  gl: "FR"
-                }
+        const clients = [
+          {
+            ua: "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)",
+            client: { clientName: "IOS", clientVersion: "19.29.1", deviceMake: "Apple", deviceModel: "iPhone16,2", hl: "fr", gl: "FR" }
+          },
+          {
+            ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
+            client: { clientName: "TVHTML5_SIMPLY_EMBEDDED_PLAYER", clientVersion: "2.0", hl: "fr", gl: "FR" }
+          },
+          {
+            ua: "com.google.android.youtube/19.09.37 (Linux; U; Android 13) gzip",
+            client: { clientName: "ANDROID", clientVersion: "19.09.37", androidSdkVersion: 33, hl: "fr", gl: "FR" }
+          }
+        ];
+        for (const c of clients) {
+          try {
+            const res = await window.Capacitor.Plugins.CapacitorHttp.post({
+              url: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+              headers: { "Content-Type": "application/json", "User-Agent": c.ua },
+              data: { videoId: vidId, context: { client: c.client } }
+            });
+            const d = typeof res.data === "string" ? JSON.parse(res.data) : res.data;
+            const sd = d && d.streamingData;
+            if (sd) {
+              const fmts = (sd.formats || []).filter(f => f.url);
+              const afmts = (sd.adaptiveFormats || []).filter(f => f.url);
+              const bestVid = fmts.find(f => (f.qualityLabel || "").includes("720")) || fmts[fmts.length - 1] || fmts[0];
+              const bestAud = afmts.find(f => (f.mimeType || "").includes("audio/mp4")) || afmts.find(f => (f.mimeType || "").includes("audio/"));
+              if (bestVid || sd.hlsManifestUrl) {
+                return {
+                  direct_url: (bestVid && bestVid.url) || sd.hlsManifestUrl || "",
+                  audio_url: (bestAud && bestAud.url) || "",
+                  video_formats: fmts.map(f => ({ quality: f.qualityLabel || "MP4", ext: "mp4", url: f.url }))
+                };
               }
             }
-          });
-          const d = typeof res.data === "string" ? JSON.parse(res.data) : res.data;
-          const sd = d && d.streamingData;
-          if (sd) {
-            const fmts = (sd.formats || []).filter(f => f.url);
-            const afmts = (sd.adaptiveFormats || []).filter(f => f.url);
-            const bestVid = fmts.find(f => (f.qualityLabel || "").includes("720")) || fmts[fmts.length - 1] || fmts[0];
-            const bestAud = afmts.find(f => (f.mimeType || "").includes("audio/mp4")) || afmts.find(f => (f.mimeType || "").includes("audio/"));
-            if (bestVid || sd.hlsManifestUrl) {
-              return {
-                direct_url: (bestVid && bestVid.url) || sd.hlsManifestUrl || "",
-                audio_url: (bestAud && bestAud.url) || "",
-                video_formats: fmts.map(f => ({ quality: f.qualityLabel || "MP4", ext: "mp4", url: f.url }))
-              };
-            }
-          }
-        } catch {}
+          } catch {}
+        }
       }
       const pipedHosts = ["https://pipedapi.kavin.rocks", "https://pipedapi.adminforge.de", "https://api.piped.private.coffee"];
       for (const host of pipedHosts) {
