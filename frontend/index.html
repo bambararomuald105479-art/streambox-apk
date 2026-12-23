@@ -186,7 +186,7 @@
 
   <script>
     const IS_APK = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-    const API_BASE = (location.protocol === "file:" || (location.hostname === "localhost" && !location.port)) ? "https://zounogho-djento.hf.space/sb" : "";
+    const API_BASE = (location.protocol === "file:" || location.hostname.endsWith(".pages.dev") || location.hostname.endsWith(".workers.dev") || (location.hostname === "localhost" && !location.port)) ? "https://zounogho-djento.hf.space/gradio_api/api" : "";
 
     async function capFetchText(url, headers = {}) {
       if (IS_APK && window.Capacitor?.Plugins?.CapacitorHttp) {
