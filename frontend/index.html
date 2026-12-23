@@ -626,6 +626,10 @@
           html += `<div class="format-item">
             <span>🎵 Audio (M4A)</span>
             <a href="javascript:void(0)" onclick='telechargerYoutubeAvecProgression("${audUrl.replace(/"/g, '\\"')}", "${(title || "audio").replace(/[^a-zA-Z0-9_-]/g, "_")}.m4a", ${itemJson}, "🎵 Audio M4A")'>⬇️ Télécharger</a>
+          </div>
+          <div class="format-item">
+            <span>⚡ Téléchargement externe (MP4 / MP3)</span>
+            <a href="javascript:void(0)" onclick='try{navigator.clipboard.writeText("https://www.youtube.com/watch?v=${vidId}")}catch{}; window.open("https://cobalt.tools/", "_system")'>🔗 Cobalt</a>
           </div>`;
         }
         document.getElementById("modal-body").innerHTML = html + `<div id="similar-videos" style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px;"></div><div id="genre-suggestions" style="margin-top:16px;"><div class="status-msg" style="padding:12px;">⏳ Chargement des suggestions...</div></div>`;
