@@ -588,9 +588,9 @@
           data = await r.json();
         }
         const vidId = data.id || (url.split("v=")[1] || "").split("&")[0];
-        const videoUrl = IS_APK
-          ? (data.direct_url || "")
-          : (vidId ? `${API_BASE}/api/youtube/play?id=${encodeURIComponent(vidId)}` : ((data.video_formats && data.video_formats.length > 0) ? data.video_formats[0].url : ""));
+        const videoUrl = vidId
+          ? `${API_BASE}/api/youtube/play?id=${encodeURIComponent(vidId)}`
+          : ((data.video_formats && data.video_formats.length > 0) ? data.video_formats[0].url : "");
         const itemJson = JSON.stringify({ url, title: title || data.title || "Vidéo", thumbnail: data.thumbnail || thumb, channel }).replace(/'/g, "&#39;");
         let html = `<div id="player-container" style="margin-bottom:12px;">
           ${videoUrl
