@@ -41,18 +41,7 @@ jobs:
             fi
             MAIN_ACT="android/app/src/main/java/com/streambox/app/MainActivity.java"
             if ! grep -q "NewPipePlugin" "$MAIN_ACT"; then
-              cat > "$MAIN_ACT" << 'EOF'
-package com.streambox.app;
-import android.os.Bundle;
-import com.getcapacitor.BridgeActivity;
-public class MainActivity extends BridgeActivity {
-    @Override
-    public void onCreate(Bundle savedInstanceState) {
-        registerPlugin(NewPipePlugin.class);
-        super.onCreate(savedInstanceState);
-    }
-}
-EOF
+              printf 'package com.streambox.app;\nimport android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;\npublic class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(NewPipePlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n}\n' > "$MAIN_ACT"
             fi
           fi
           if [ -f "assets/icon.png" ]; then
