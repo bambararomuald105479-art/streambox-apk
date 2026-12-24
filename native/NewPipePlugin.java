@@ -131,21 +131,36 @@ public class NewPipePlugin extends Plugin {
             call.reject("URL manquante");
             return;
         }
-        try {
-            DownloadManager dm = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
-            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-            req.setTitle(filename);
-            req.setDescription("Téléchargement StreamBox");
-            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename);
-            req.setAllowedOverMetered(true);
-            req.setAllowedOverRoaming(true);
-            dm.enqueue(req);
-            JSObject ret = new JSObject();
-            ret.put("started", true);
-            call.resolve(ret);
-        } catch (Exception e) {
-            call.reject("Erreur DownloadManager: " + e.getMessage());
-        }
+        new Thread(() -> {
+            try {
+                java.io.File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (!dir.exists()) dir.mkdirs();
+                java.io.File outFile = new java.io.File(dir, filename);
+                okhttp3.Request req = new okhttp3.Request.Builder()
+                        .url(url)
+                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+                        .build();
+                try (okhttp3.Response res = client.newCall(req).execute()) {
+                    if (!res.isSuccessful() || res.body() == null) {
+                        call.reject("HTTP " + res.code());
+                        return;
+                    }
+                    try (java.io.InputStream is = res.body().byteStream();
+                         java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
+                        byte[] buf = new byte[8192];
+                        int len;
+                        while ((len = is.read(buf)) != -1) {
+                            fos.write(buf, 0, len);
+                        }
+                    }
+                }
+                JSObject ret = new JSObject();
+                ret.put("started", true);
+                ret.put("path", outFile.getAbsolutePath());
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Erreur téléchargement: " + e.getMessage());
+            }
+        }).start();
     }
 }
