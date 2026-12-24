@@ -1,5 +1,10 @@
 package com.streambox.app;
 
+import android.app.DownloadManager;
+import android.content.Context;
+import android.net.Uri;
+import android.os.Environment;
+
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -116,5 +121,31 @@ public class NewPipePlugin extends Plugin {
                 call.reject("Erreur NewPipe: " + e.getMessage());
             }
         }).start();
+    }
+
+    @PluginMethod
+    public void download(PluginCall call) {
+        String url = call.getString("url", "");
+        String filename = call.getString("filename", "streambox_video.mp4");
+        if (url.isEmpty()) {
+            call.reject("URL manquante");
+            return;
+        }
+        try {
+            DownloadManager dm = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+            req.setTitle(filename);
+            req.setDescription("Téléchargement StreamBox");
+            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename);
+            req.setAllowedOverMetered(true);
+            req.setAllowedOverRoaming(true);
+            dm.enqueue(req);
+            JSObject ret = new JSObject();
+            ret.put("started", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Erreur DownloadManager: " + e.getMessage());
+        }
     }
 }
