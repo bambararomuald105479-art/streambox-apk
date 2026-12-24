@@ -69,15 +69,32 @@ public class NewPipePlugin extends Plugin {
                 JSArray formats = new JSArray();
                 String bestVideo = "";
                 for (VideoStream vs : info.getVideoStreams()) {
-                    if (!vs.isVideoOnly() && vs.getContent() != null && !vs.getContent().isEmpty()) {
-                        if (bestVideo.isEmpty() || "720p".equals(vs.getResolution())) {
+                    if (vs.getContent() != null && !vs.getContent().isEmpty()) {
+                        if (bestVideo.isEmpty() || "720p".equals(vs.getResolution()) || "360p".equals(vs.getResolution())) {
                             bestVideo = vs.getContent();
                         }
                         JSObject f = new JSObject();
-                        f.put("quality", vs.getResolution());
+                        f.put("quality", vs.getResolution() != null ? vs.getResolution() : "MP4");
                         f.put("ext", vs.getFormat() != null ? vs.getFormat().getSuffix() : "mp4");
                         f.put("url", vs.getContent());
                         formats.put(f);
+                    }
+                }
+                if (bestVideo.isEmpty() && info.getHlsUrl() != null && !info.getHlsUrl().isEmpty()) {
+                    bestVideo = info.getHlsUrl();
+                }
+                if (bestVideo.isEmpty()) {
+                    for (VideoStream vs : info.getVideoOnlyStreams()) {
+                        if (vs.getContent() != null && !vs.getContent().isEmpty()) {
+                            if (bestVideo.isEmpty() || "720p".equals(vs.getResolution())) {
+                                bestVideo = vs.getContent();
+                            }
+                            JSObject f = new JSObject();
+                            f.put("quality", (vs.getResolution() != null ? vs.getResolution() : "HD") + " (no-audio)");
+                            f.put("ext", vs.getFormat() != null ? vs.getFormat().getSuffix() : "mp4");
+                            f.put("url", vs.getContent());
+                            formats.put(f);
+                        }
                     }
                 }
                 String bestAudio = "";
@@ -86,6 +103,10 @@ public class NewPipePlugin extends Plugin {
                         bestAudio = as.getContent();
                         break;
                     }
+                }
+                if (bestVideo.isEmpty() && bestAudio.isEmpty()) {
+                    call.reject("0 flux (muxed=" + info.getVideoStreams().size() + ", videoOnly=" + info.getVideoOnlyStreams().size() + ", audio=" + info.getAudioStreams().size() + ")");
+                    return;
                 }
                 ret.put("direct_url", bestVideo);
                 ret.put("audio_url", bestAudio);
