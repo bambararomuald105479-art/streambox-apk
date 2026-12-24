@@ -636,6 +636,12 @@
         document.getElementById("modal-body").innerHTML = html + `<div id="similar-videos" style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px;"></div><div id="genre-suggestions" style="margin-top:16px;"><div class="status-msg" style="padding:12px;">⏳ Chargement des suggestions...</div></div>`;
         const ytv = document.getElementById("yt-video");
         if (ytv) {
+          if (videoUrl && videoUrl.includes(".m3u8") && window.Hls && Hls.isSupported()) {
+            const hls = new Hls();
+            hls.loadSource(videoUrl);
+            hls.attachMedia(ytv);
+            hls.on(Hls.Events.MANIFEST_PARSED, () => ytv.play().catch(() => {}));
+          }
           ytv.addEventListener("loadedmetadata", () => {
             try {
               const pm = JSON.parse(localStorage.getItem("sb_yt_progress") || "{}");
