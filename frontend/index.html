@@ -596,6 +596,7 @@
           ${videoUrl
             ? `<video id="yt-video" src="${videoUrl}" controls autoplay playsinline preload="auto" onerror="fallbackYtPlayer(this, '${vidId}')" style="width:100%;max-height:55vh;border-radius:12px;background:#000;"></video>`
             : (vidId ? `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(vidId)}?autoplay=1&rel=0" allowfullscreen allow="autoplay; encrypted-media" frameborder="0" style="width:100%;aspect-ratio:16/9;max-height:55vh;border-radius:12px;background:#000;"></iframe>` : "")}
+          ${(IS_APK && window._newPipeDebugError) ? `<div style="margin-top:6px;padding:6px 10px;background:#3a1212;color:#ffb3b3;border-radius:8px;font-size:0.75rem;word-break:break-word;">⚠️ NewPipe: ${window._newPipeDebugError}</div>` : `<div style="margin-top:4px;font-size:0.7rem;color:#888;">APK:${IS_APK} | NP:${!!window.Capacitor?.Plugins?.NewPipe}</div>`}
         </div>
         <div style="display:flex;gap:8px;margin-bottom:10px;">
           ${playHistoryStack.length > 1 ? `<button onclick="videoPrecedente()" style="flex:1;background:var(--card);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:10px;font-size:0.85rem;font-weight:700;cursor:pointer;">⏮️ Précédent</button>` : ""}
@@ -1515,17 +1516,26 @@
     });
 
     async function ytStreamsNative(vidId) {
-      if (IS_APK && window.Capacitor?.Plugins?.NewPipe) {
-        try {
-          const np = await window.Capacitor.Plugins.NewPipe.getStreams({ url: `https://www.youtube.com/watch?v=${vidId}` });
-          if (np && (np.direct_url || (np.formats && np.formats.length))) {
-            return {
-              direct_url: np.direct_url || (np.formats[0] && np.formats[0].url) || "",
-              audio_url: np.audio_url || "",
-              video_formats: np.formats || []
-            };
+      window._newPipeDebugError = "";
+      if (IS_APK) {
+        if (!window.Capacitor?.Plugins?.NewPipe) {
+          window._newPipeDebugError = "Plugin NewPipe non enregistré dans l'APK";
+        } else {
+          try {
+            const np = await window.Capacitor.Plugins.NewPipe.getStreams({ url: `https://www.youtube.com/watch?v=${vidId}` });
+            if (np && (np.direct_url || (np.formats && np.formats.length))) {
+              return {
+                direct_url: np.direct_url || (np.formats[0] && np.formats[0].url) || "",
+                audio_url: np.audio_url || "",
+                video_formats: np.formats || []
+              };
+            } else {
+              window._newPipeDebugError = "Aucun flux retourné par NewPipe";
+            }
+          } catch (e) {
+            window._newPipeDebugError = (e && (e.message || e.errorMessage)) ? (e.message || e.errorMessage) : String(e);
           }
-        } catch {}
+        }
       }
       if (IS_APK && window.Capacitor?.Plugins?.CapacitorHttp) {
         const clients = [
