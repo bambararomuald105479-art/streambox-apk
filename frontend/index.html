@@ -988,12 +988,18 @@
     async function telechargerYoutubeAvecProgression(url, filename, itemObj, metaLabel = "") {
       if (IS_APK) {
         try {
+          if (window.Capacitor?.Plugins?.NewPipe?.download) {
+            await window.Capacitor.Plugins.NewPipe.download({ url, filename });
+          } else {
+            window.open(url, "_system");
+          }
           let list = JSON.parse(localStorage.getItem("sb_downloads") || "[]");
           list.unshift(Object.assign({}, itemObj, { dlId: "ytdl_" + Date.now(), auteur: "✅ " + metaLabel, progress: 100 }));
           if (list.length > 50) list = list.slice(0, 50);
           localStorage.setItem("sb_downloads", JSON.stringify(list));
-        } catch {}
-        window.open(url, "_system");
+        } catch (e) {
+          alert("Erreur téléchargement: " + (e?.message || e));
+        }
         return;
       }
       const dlId = "ytdl_" + Date.now();
