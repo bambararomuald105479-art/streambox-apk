@@ -31,6 +31,30 @@ jobs:
           if [ ! -d "android" ]; then
             npx cap add android
           fi
+          if [ -f "native/NewPipePlugin.java" ]; then
+            cp native/NewPipePlugin.java android/app/src/main/java/com/streambox/app/NewPipePlugin.java
+            if ! grep -q "NewPipeExtractor" android/app/build.gradle; then
+              sed -i 's/dependencies {/dependencies {\n    implementation "com.github.TeamNewPipe:NewPipeExtractor:v0.24.4"\n    implementation "com.squareup.okhttp3:okhttp:4.12.0"/' android/app/build.gradle
+            fi
+            if ! grep -q "jitpack.io" android/build.gradle; then
+              sed -i 's/mavenCentral()/mavenCentral()\n        maven { url "https:\/\/jitpack.io" }/g' android/build.gradle
+            fi
+            MAIN_ACT="android/app/src/main/java/com/streambox/app/MainActivity.java"
+            if ! grep -q "NewPipePlugin" "$MAIN_ACT"; then
+              cat > "$MAIN_ACT" << 'EOF'
+package com.streambox.app;
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(NewPipePlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}
+EOF
+            fi
+          fi
           if [ -f "assets/icon.png" ]; then
             npm install -D @capacitor/assets
             npx capacitor-assets generate --android
