@@ -588,9 +588,9 @@
           data = await r.json();
         }
         const vidId = data.id || (url.split("v=")[1] || "").split("&")[0];
-        const videoUrl = vidId
-          ? `${API_BASE}/api/youtube/play?id=${encodeURIComponent(vidId)}`
-          : ((data.video_formats && data.video_formats.length > 0) ? data.video_formats[0].url : "");
+        const videoUrl = (IS_APK && data.direct_url)
+          ? data.direct_url
+          : (vidId ? `${API_BASE}/api/youtube/play?id=${encodeURIComponent(vidId)}` : ((data.video_formats && data.video_formats.length > 0) ? data.video_formats[0].url : ""));
         const itemJson = JSON.stringify({ url, title: title || data.title || "Vidéo", thumbnail: data.thumbnail || thumb, channel }).replace(/'/g, "&#39;");
         let html = `<div id="player-container" style="margin-bottom:12px;">
           ${videoUrl
@@ -1515,6 +1515,18 @@
     });
 
     async function ytStreamsNative(vidId) {
+      if (IS_APK && window.Capacitor?.Plugins?.NewPipe) {
+        try {
+          const np = await window.Capacitor.Plugins.NewPipe.getStreams({ url: `https://www.youtube.com/watch?v=${vidId}` });
+          if (np && (np.direct_url || (np.formats && np.formats.length))) {
+            return {
+              direct_url: np.direct_url || (np.formats[0] && np.formats[0].url) || "",
+              audio_url: np.audio_url || "",
+              video_formats: np.formats || []
+            };
+          }
+        } catch {}
+      }
       if (IS_APK && window.Capacitor?.Plugins?.CapacitorHttp) {
         const clients = [
           {
