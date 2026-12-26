@@ -990,6 +990,18 @@
         const dlId = "ytdl_" + Date.now();
         const updateApkDl = (statusText, pct) => {
           try {
+            let progEl = document.getElementById("yt-apk-dl-prog");
+            if (!progEl) {
+              const pc = document.getElementById("player-container");
+              if (pc) {
+                pc.insertAdjacentHTML("afterend", `<div id="yt-apk-dl-prog" style="margin-bottom:10px;padding:8px 12px;background:var(--card);border:1px solid var(--border);border-radius:10px;font-size:0.82rem;"></div>`);
+                progEl = document.getElementById("yt-apk-dl-prog");
+              }
+            }
+            if (progEl) {
+              const bar = (pct !== null && pct >= 0) ? `<div style="margin-top:6px;height:6px;background:#222;border-radius:4px;overflow:hidden;"><div style="height:100%;width:${pct}%;background:#e50914;transition:width 0.2s;"></div></div>` : "";
+              progEl.innerHTML = `<div>${statusText}</div>${bar}`;
+            }
             let list = JSON.parse(localStorage.getItem("sb_downloads") || "[]");
             const idx = list.findIndex(x => x.dlId === dlId);
             const item = Object.assign({}, itemObj, { dlId, auteur: statusText, progress: pct });
