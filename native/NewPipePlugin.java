@@ -165,8 +165,12 @@ public class NewPipePlugin extends Plugin {
                                     emitProgress(filename, (doneSteps * 95) / Math.max(1, totalSteps));
                                 }
                             }
-                            muxVideoAndAudio(tempVid, tempAud, tempOut);
-                            finalSource = tempOut;
+                            try {
+                                muxVideoAndAudio(tempVid, tempAud, tempOut);
+                                finalSource = tempOut;
+                            } catch (Exception muxErr) {
+                                finalSource = tempVid;
+                            }
                         }
                         saveFileToDownloads(finalSource, filename, audioOnly ? "audio/mp4" : "video/mp4");
                         emitProgress(filename, 100);
