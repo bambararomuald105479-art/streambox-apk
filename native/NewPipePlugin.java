@@ -144,7 +144,7 @@ public class NewPipePlugin extends Plugin {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                         android.content.ContentValues cv = new android.content.ContentValues();
                         cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, filename);
-                        cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, "video/mp2t");
+                        cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, "video/mp4");
                         cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                         android.net.Uri uri = getContext().getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                         if (uri == null) {
@@ -281,7 +281,15 @@ public class NewPipePlugin extends Plugin {
         java.util.List<String> segs = new java.util.ArrayList<>();
         for (String line : lines) {
             line = line.trim();
-            if (!line.isEmpty() && !line.startsWith("#")) {
+            if (line.startsWith("#EXT-X-MAP:")) {
+                int uIdx = line.indexOf("URI=\"");
+                if (uIdx >= 0) {
+                    int endIdx = line.indexOf("\"", uIdx + 5);
+                    if (endIdx > uIdx + 5) {
+                        segs.add(resolveUrl(finalUrl, line.substring(uIdx + 5, endIdx)));
+                    }
+                }
+            } else if (!line.isEmpty() && !line.startsWith("#")) {
                 segs.add(resolveUrl(finalUrl, line));
             }
         }
