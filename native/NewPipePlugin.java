@@ -134,53 +134,50 @@ public class NewPipePlugin extends Plugin {
         new Thread(() -> {
             try {
                 if (url.contains(".m3u8")) {
-                    java.util.List<String> segments = resolveHlsSegments(url);
+                    boolean audioOnly = filename.endsWith(".m4a") || filename.endsWith(".mp3");
+                    java.util.List<String> segments = resolveHlsSegments(url, audioOnly);
                     if (segments.isEmpty()) {
                         call.reject("Aucun segment HLS trouvé");
                         return;
                     }
-                    java.io.OutputStream fos;
-                    String savedPath = filename;
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                        android.content.ContentValues cv = new android.content.ContentValues();
-                        cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, filename);
-                        cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, "video/mp4");
-                        cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-                        android.net.Uri uri = getContext().getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-                        if (uri == null) {
-                            call.reject("Impossible de créer le fichier dans Téléchargements");
-                            return;
+                    java.util.List<String> audioSegments = audioOnly ? new java.util.ArrayList<>() : resolveHlsSegments(url, true);
+                    boolean hasSeparateAudio = !audioOnly && !audioSegments.isEmpty() && !audioSegments.equals(segments);
+                    java.io.File cacheDir = getContext().getCacheDir();
+                    java.io.File tempVid = new java.io.File(cacheDir, "sb_vid_" + System.currentTimeMillis() + ".mp4");
+                    java.io.File tempAud = new java.io.File(cacheDir, "sb_aud_" + System.currentTimeMillis() + ".m4a");
+                    java.io.File tempOut = new java.io.File(cacheDir, "sb_out_" + System.currentTimeMillis() + ".mp4");
+                    try {
+                        int totalSteps = segments.size() + (hasSeparateAudio ? audioSegments.size() : 0);
+                        int doneSteps = 0;
+                        try (java.io.FileOutputStream vFos = new java.io.FileOutputStream(tempVid)) {
+                            for (String seg : segments) {
+                                downloadToStream(seg, vFos);
+                                doneSteps++;
+                                emitProgress(filename, (doneSteps * 95) / Math.max(1, totalSteps));
+                            }
                         }
-                        fos = getContext().getContentResolver().openOutputStream(uri);
-                    } else {
-                        java.io.File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                        if (!dir.exists()) dir.mkdirs();
-                        java.io.File outFile = new java.io.File(dir, filename);
-                        savedPath = outFile.getAbsolutePath();
-                        fos = new java.io.FileOutputStream(outFile);
-                    }
-                    try (java.io.OutputStream out = fos) {
-                        int totalSegs = segments.size();
-                        for (int i = 0; i < totalSegs; i++) {
-                            okhttp3.Request segReq = new okhttp3.Request.Builder()
-                                    .url(segments.get(i))
-                                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
-                                    .build();
-                            try (okhttp3.Response segRes = client.newCall(segReq).execute()) {
-                                if (segRes.isSuccessful() && segRes.body() != null) {
-                                    out.write(segRes.body().bytes());
+                        java.io.File finalSource = tempVid;
+                        if (hasSeparateAudio) {
+                            try (java.io.FileOutputStream aFos = new java.io.FileOutputStream(tempAud)) {
+                                for (String seg : audioSegments) {
+                                    downloadToStream(seg, aFos);
+                                    doneSteps++;
+                                    emitProgress(filename, (doneSteps * 95) / Math.max(1, totalSteps));
                                 }
                             }
-                            int pct = ((i + 1) * 100) / totalSegs;
-                            JSObject prog = new JSObject();
-                            prog.put("filename", filename);
-                            prog.put("progress", pct);
-                            notifyListeners("downloadProgress", prog);
+                            muxVideoAndAudio(tempVid, tempAud, tempOut);
+                            finalSource = tempOut;
                         }
+                        saveFileToDownloads(finalSource, filename, audioOnly ? "audio/mp4" : "video/mp4");
+                        emitProgress(filename, 100);
+                    } finally {
+                        tempVid.delete();
+                        tempAud.delete();
+                        tempOut.delete();
                     }
                     JSObject ret = new JSObject();
                     ret.put("started", true);
-                    ret.put("path", savedPath);
+                    ret.put("path", filename);
                     call.resolve(ret);
                     return;
                 }
@@ -253,7 +250,7 @@ public class NewPipePlugin extends Plugin {
         }).start();
     }
 
-    private java.util.List<String> resolveHlsSegments(String m3u8Url) throws IOException {
+    private java.util.List<String> resolveHlsSegments(String m3u8Url, boolean audioOnly) throws IOException {
         okhttp3.Request req = new okhttp3.Request.Builder()
                 .url(m3u8Url)
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
@@ -266,6 +263,20 @@ public class NewPipePlugin extends Plugin {
             finalUrl = res.request().url().toString();
         }
         String[] lines = body.split("\\r?\\n");
+        if (audioOnly && body.contains("TYPE=AUDIO")) {
+            for (String line : lines) {
+                line = line.trim();
+                if (line.startsWith("#EXT-X-MEDIA:") && line.contains("TYPE=AUDIO")) {
+                    int uIdx = line.indexOf("URI=\"");
+                    if (uIdx >= 0) {
+                        int endIdx = line.indexOf("\"", uIdx + 5);
+                        if (endIdx > uIdx + 5) {
+                            return resolveHlsSegments(resolveUrl(finalUrl, line.substring(uIdx + 5, endIdx)), false);
+                        }
+                    }
+                }
+            }
+        }
         if (body.contains("#EXT-X-STREAM-INF")) {
             String bestVariant = "";
             for (String line : lines) {
@@ -275,7 +286,7 @@ public class NewPipePlugin extends Plugin {
                 }
             }
             if (!bestVariant.isEmpty()) {
-                return resolveHlsSegments(bestVariant);
+                return resolveHlsSegments(bestVariant, false);
             }
         }
         java.util.List<String> segs = new java.util.ArrayList<>();
@@ -301,6 +312,109 @@ public class NewPipePlugin extends Plugin {
             return new java.net.URL(new java.net.URL(base), rel).toString();
         } catch (Exception e) {
             return rel;
+        }
+    }
+
+    private void emitProgress(String filename, int pct) {
+        JSObject prog = new JSObject();
+        prog.put("filename", filename);
+        prog.put("progress", pct);
+        notifyListeners("downloadProgress", prog);
+    }
+
+    private void downloadToStream(String segUrl, java.io.OutputStream out) throws IOException {
+        okhttp3.Request segReq = new okhttp3.Request.Builder()
+                .url(segUrl)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+                .build();
+        try (okhttp3.Response segRes = client.newCall(segReq).execute()) {
+            if (segRes.isSuccessful() && segRes.body() != null) {
+                out.write(segRes.body().bytes());
+            }
+        }
+    }
+
+    private void saveFileToDownloads(java.io.File src, String filename, String mime) throws IOException {
+        java.io.OutputStream fos;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            android.content.ContentValues cv = new android.content.ContentValues();
+            cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, filename);
+            cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, mime);
+            cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            android.net.Uri uri = getContext().getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            if (uri == null) throw new IOException("Impossible de créer le fichier dans Téléchargements");
+            fos = getContext().getContentResolver().openOutputStream(uri);
+        } else {
+            java.io.File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            if (!dir.exists()) dir.mkdirs();
+            fos = new java.io.FileOutputStream(new java.io.File(dir, filename));
+        }
+        try (java.io.InputStream is = new java.io.FileInputStream(src); java.io.OutputStream out = fos) {
+            byte[] buf = new byte[16384];
+            int len;
+            while ((len = is.read(buf)) != -1) out.write(buf, 0, len);
+        }
+    }
+
+    private void muxVideoAndAudio(java.io.File videoFile, java.io.File audioFile, java.io.File outFile) throws IOException {
+        android.media.MediaExtractor vEx = new android.media.MediaExtractor();
+        android.media.MediaExtractor aEx = new android.media.MediaExtractor();
+        android.media.MediaMuxer muxer = new android.media.MediaMuxer(outFile.getAbsolutePath(), android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+        try {
+            vEx.setDataSource(videoFile.getAbsolutePath());
+            aEx.setDataSource(audioFile.getAbsolutePath());
+            int vTrack = -1, aTrack = -1, muxV = -1, muxA = -1;
+            for (int i = 0; i < vEx.getTrackCount(); i++) {
+                android.media.MediaFormat fmt = vEx.getTrackFormat(i);
+                String mime = fmt.getString(android.media.MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("video/")) {
+                    vEx.selectTrack(i);
+                    vTrack = i;
+                    muxV = muxer.addTrack(fmt);
+                    break;
+                }
+            }
+            for (int i = 0; i < aEx.getTrackCount(); i++) {
+                android.media.MediaFormat fmt = aEx.getTrackFormat(i);
+                String mime = fmt.getString(android.media.MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) {
+                    aEx.selectTrack(i);
+                    aTrack = i;
+                    muxA = muxer.addTrack(fmt);
+                    break;
+                }
+            }
+            muxer.start();
+            java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocate(1024 * 1024);
+            android.media.MediaCodec.BufferInfo info = new android.media.MediaCodec.BufferInfo();
+            if (vTrack >= 0) {
+                while (true) {
+                    int sz = vEx.readSampleData(buf, 0);
+                    if (sz < 0) break;
+                    info.offset = 0;
+                    info.size = sz;
+                    info.presentationTimeUs = vEx.getSampleTime();
+                    info.flags = vEx.getSampleFlags();
+                    muxer.writeSampleData(muxV, buf, info);
+                    vEx.advance();
+                }
+            }
+            if (aTrack >= 0) {
+                while (true) {
+                    int sz = aEx.readSampleData(buf, 0);
+                    if (sz < 0) break;
+                    info.offset = 0;
+                    info.size = sz;
+                    info.presentationTimeUs = aEx.getSampleTime();
+                    info.flags = aEx.getSampleFlags();
+                    muxer.writeSampleData(muxA, buf, info);
+                    aEx.advance();
+                }
+            }
+        } finally {
+            try { muxer.stop(); muxer.release(); } catch (Exception ignored) {}
+            try { vEx.release(); } catch (Exception ignored) {}
+            try { aEx.release(); } catch (Exception ignored) {}
         }
     }
 }
