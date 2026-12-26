@@ -133,9 +133,6 @@ public class NewPipePlugin extends Plugin {
         }
         new Thread(() -> {
             try {
-                java.io.File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                if (!dir.exists()) dir.mkdirs();
-                java.io.File outFile = new java.io.File(dir, filename);
                 okhttp3.Request req = new okhttp3.Request.Builder()
                         .url(url)
                         .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
@@ -145,19 +142,53 @@ public class NewPipePlugin extends Plugin {
                         call.reject("HTTP " + res.code());
                         return;
                     }
+                    long total = res.body().contentLength();
+                    java.io.OutputStream fos;
+                    String savedPath = filename;
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                        android.content.ContentValues cv = new android.content.ContentValues();
+                        cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, filename);
+                        cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, filename.endsWith(".m4a") ? "audio/mp4" : "video/mp4");
+                        cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                        android.net.Uri uri = getContext().getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                        if (uri == null) {
+                            call.reject("Impossible de créer le fichier dans Téléchargements");
+                            return;
+                        }
+                        fos = getContext().getContentResolver().openOutputStream(uri);
+                    } else {
+                        java.io.File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                        if (!dir.exists()) dir.mkdirs();
+                        java.io.File outFile = new java.io.File(dir, filename);
+                        savedPath = outFile.getAbsolutePath();
+                        fos = new java.io.FileOutputStream(outFile);
+                    }
                     try (java.io.InputStream is = res.body().byteStream();
-                         java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
-                        byte[] buf = new byte[8192];
+                         java.io.OutputStream out = fos) {
+                        byte[] buf = new byte[16384];
                         int len;
+                        long received = 0;
+                        int lastPct = -1;
                         while ((len = is.read(buf)) != -1) {
-                            fos.write(buf, 0, len);
+                            out.write(buf, 0, len);
+                            received += len;
+                            if (total > 0) {
+                                int pct = (int) ((received * 100L) / total);
+                                if (pct != lastPct && (pct % 5 == 0 || pct == 100)) {
+                                    lastPct = pct;
+                                    JSObject prog = new JSObject();
+                                    prog.put("filename", filename);
+                                    prog.put("progress", pct);
+                                    notifyListeners("downloadProgress", prog);
+                                }
+                            }
                         }
                     }
+                    JSObject ret = new JSObject();
+                    ret.put("started", true);
+                    ret.put("path", savedPath);
+                    call.resolve(ret);
                 }
-                JSObject ret = new JSObject();
-                ret.put("started", true);
-                ret.put("path", outFile.getAbsolutePath());
-                call.resolve(ret);
             } catch (Exception e) {
                 call.reject("Erreur téléchargement: " + e.getMessage());
             }
