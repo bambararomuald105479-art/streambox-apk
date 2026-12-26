@@ -623,7 +623,7 @@
           </div>`;
         }
         if (vidId) {
-          const audUrl = (IS_APK && data.audio_url) ? data.audio_url : `${API_BASE}/api/youtube/audio?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "audio")}`;
+          const audUrl = (IS_APK && (data.audio_url || data.direct_url)) ? (data.audio_url || data.direct_url) : `${API_BASE}/api/youtube/audio?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "audio")}`;
           html += `<div class="format-item">
             <span>🎵 Audio (M4A)</span>
             <a href="javascript:void(0)" onclick='telechargerYoutubeAvecProgression("${audUrl.replace(/"/g, '\\"')}", "${(title || "audio").replace(/[^a-zA-Z0-9_-]/g, "_")}.m4a", ${itemJson}, "🎵 Audio M4A")'>⬇️ Télécharger</a>
