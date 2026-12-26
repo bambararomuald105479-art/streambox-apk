@@ -987,18 +987,42 @@
 
     async function telechargerYoutubeAvecProgression(url, filename, itemObj, metaLabel = "") {
       if (IS_APK) {
+        const dlId = "ytdl_" + Date.now();
+        const updateApkDl = (statusText, pct) => {
+          try {
+            let list = JSON.parse(localStorage.getItem("sb_downloads") || "[]");
+            const idx = list.findIndex(x => x.dlId === dlId);
+            const item = Object.assign({}, itemObj, { dlId, auteur: statusText, progress: pct });
+            if (idx >= 0) list[idx] = item;
+            else list.unshift(item);
+            if (list.length > 50) list = list.slice(0, 50);
+            localStorage.setItem("sb_downloads", JSON.stringify(list));
+            if (currentTab === "youtube" && typeof ytSubTab !== "undefined" && ytSubTab === "downloads") {
+              afficherVideos(list);
+            }
+          } catch {}
+        };
+        updateApkDl(`⏳ Téléchargement (0%) • ${metaLabel}`, 0);
+        let listener = null;
         try {
+          if (window.Capacitor?.Plugins?.NewPipe?.addListener) {
+            listener = await window.Capacitor.Plugins.NewPipe.addListener("downloadProgress", (ev) => {
+              if (ev && ev.filename === filename) {
+                updateApkDl(`⏳ Téléchargement (${ev.progress}%) • ${metaLabel}`, ev.progress);
+              }
+            });
+          }
           if (window.Capacitor?.Plugins?.NewPipe?.download) {
             await window.Capacitor.Plugins.NewPipe.download({ url, filename });
+            updateApkDl(`✅ ${metaLabel}`, 100);
           } else {
             window.open(url, "_system");
           }
-          let list = JSON.parse(localStorage.getItem("sb_downloads") || "[]");
-          list.unshift(Object.assign({}, itemObj, { dlId: "ytdl_" + Date.now(), auteur: "✅ " + metaLabel, progress: 100 }));
-          if (list.length > 50) list = list.slice(0, 50);
-          localStorage.setItem("sb_downloads", JSON.stringify(list));
         } catch (e) {
+          updateApkDl(`❌ Erreur: ${e?.message || e}`, null);
           alert("Erreur téléchargement: " + (e?.message || e));
+        } finally {
+          if (listener && listener.remove) listener.remove();
         }
         return;
       }
