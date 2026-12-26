@@ -133,6 +133,57 @@ public class NewPipePlugin extends Plugin {
         }
         new Thread(() -> {
             try {
+                if (url.contains(".m3u8")) {
+                    java.util.List<String> segments = resolveHlsSegments(url);
+                    if (segments.isEmpty()) {
+                        call.reject("Aucun segment HLS trouvé");
+                        return;
+                    }
+                    java.io.OutputStream fos;
+                    String savedPath = filename;
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                        android.content.ContentValues cv = new android.content.ContentValues();
+                        cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, filename);
+                        cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, "video/mp2t");
+                        cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                        android.net.Uri uri = getContext().getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                        if (uri == null) {
+                            call.reject("Impossible de créer le fichier dans Téléchargements");
+                            return;
+                        }
+                        fos = getContext().getContentResolver().openOutputStream(uri);
+                    } else {
+                        java.io.File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                        if (!dir.exists()) dir.mkdirs();
+                        java.io.File outFile = new java.io.File(dir, filename);
+                        savedPath = outFile.getAbsolutePath();
+                        fos = new java.io.FileOutputStream(outFile);
+                    }
+                    try (java.io.OutputStream out = fos) {
+                        int totalSegs = segments.size();
+                        for (int i = 0; i < totalSegs; i++) {
+                            okhttp3.Request segReq = new okhttp3.Request.Builder()
+                                    .url(segments.get(i))
+                                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+                                    .build();
+                            try (okhttp3.Response segRes = client.newCall(segReq).execute()) {
+                                if (segRes.isSuccessful() && segRes.body() != null) {
+                                    out.write(segRes.body().bytes());
+                                }
+                            }
+                            int pct = ((i + 1) * 100) / totalSegs;
+                            JSObject prog = new JSObject();
+                            prog.put("filename", filename);
+                            prog.put("progress", pct);
+                            notifyListeners("downloadProgress", prog);
+                        }
+                    }
+                    JSObject ret = new JSObject();
+                    ret.put("started", true);
+                    ret.put("path", savedPath);
+                    call.resolve(ret);
+                    return;
+                }
                 okhttp3.Request req = new okhttp3.Request.Builder()
                         .url(url)
                         .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
@@ -200,5 +251,48 @@ public class NewPipePlugin extends Plugin {
                 call.reject("Erreur téléchargement: " + e.getMessage());
             }
         }).start();
+    }
+
+    private java.util.List<String> resolveHlsSegments(String m3u8Url) throws IOException {
+        okhttp3.Request req = new okhttp3.Request.Builder()
+                .url(m3u8Url)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+                .build();
+        String body;
+        String finalUrl;
+        try (okhttp3.Response res = client.newCall(req).execute()) {
+            if (!res.isSuccessful() || res.body() == null) return new java.util.ArrayList<>();
+            body = res.body().string();
+            finalUrl = res.request().url().toString();
+        }
+        String[] lines = body.split("\\r?\\n");
+        if (body.contains("#EXT-X-STREAM-INF")) {
+            String bestVariant = "";
+            for (String line : lines) {
+                line = line.trim();
+                if (!line.isEmpty() && !line.startsWith("#")) {
+                    bestVariant = resolveUrl(finalUrl, line);
+                }
+            }
+            if (!bestVariant.isEmpty()) {
+                return resolveHlsSegments(bestVariant);
+            }
+        }
+        java.util.List<String> segs = new java.util.ArrayList<>();
+        for (String line : lines) {
+            line = line.trim();
+            if (!line.isEmpty() && !line.startsWith("#")) {
+                segs.add(resolveUrl(finalUrl, line));
+            }
+        }
+        return segs;
+    }
+
+    private String resolveUrl(String base, String rel) {
+        try {
+            return new java.net.URL(new java.net.URL(base), rel).toString();
+        } catch (Exception e) {
+            return rel;
+        }
     }
 }
