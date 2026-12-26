@@ -179,8 +179,15 @@ public class NewPipePlugin extends Plugin {
                                     JSObject prog = new JSObject();
                                     prog.put("filename", filename);
                                     prog.put("progress", pct);
+                                    prog.put("kb", received / 1024);
                                     notifyListeners("downloadProgress", prog);
                                 }
+                            } else if (received % (256 * 1024) < 16384) {
+                                JSObject prog = new JSObject();
+                                prog.put("filename", filename);
+                                prog.put("progress", -1);
+                                prog.put("kb", received / 1024);
+                                notifyListeners("downloadProgress", prog);
                             }
                         }
                     }
