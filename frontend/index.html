@@ -1008,7 +1008,12 @@
           if (window.Capacitor?.Plugins?.NewPipe?.addListener) {
             listener = await window.Capacitor.Plugins.NewPipe.addListener("downloadProgress", (ev) => {
               if (ev && ev.filename === filename) {
-                updateApkDl(`⏳ Téléchargement (${ev.progress}%) • ${metaLabel}`, ev.progress);
+                if (ev.progress >= 0) {
+                  updateApkDl(`⏳ Téléchargement (${ev.progress}%) • ${metaLabel}`, ev.progress);
+                } else {
+                  const mb = (ev.kb / 1024).toFixed(1);
+                  updateApkDl(`⏳ Téléchargement (${mb} Mo) • ${metaLabel}`, 50);
+                }
               }
             });
           }
