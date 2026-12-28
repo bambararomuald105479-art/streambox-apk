@@ -268,6 +268,7 @@ public class NewPipePlugin extends Plugin {
         }
         String[] lines = body.split("\\r?\\n");
         if (audioOnly && body.contains("TYPE=AUDIO")) {
+            String bestAudioUri = "";
             for (String line : lines) {
                 line = line.trim();
                 if (line.startsWith("#EXT-X-MEDIA:") && line.contains("TYPE=AUDIO")) {
@@ -275,22 +276,35 @@ public class NewPipePlugin extends Plugin {
                     if (uIdx >= 0) {
                         int endIdx = line.indexOf("\"", uIdx + 5);
                         if (endIdx > uIdx + 5) {
-                            return resolveHlsSegments(resolveUrl(finalUrl, line.substring(uIdx + 5, endIdx)), false);
+                            String uri = resolveUrl(finalUrl, line.substring(uIdx + 5, endIdx));
+                            if (bestAudioUri.isEmpty() || line.contains("mp4a")) {
+                                bestAudioUri = uri;
+                            }
                         }
                     }
                 }
             }
+            if (!bestAudioUri.isEmpty()) {
+                return resolveHlsSegments(bestAudioUri, false);
+            }
         }
         if (body.contains("#EXT-X-STREAM-INF")) {
             String bestVariant = "";
+            String bestAvcVariant = "";
+            boolean nextIsAvc = false;
             for (String line : lines) {
                 line = line.trim();
-                if (!line.isEmpty() && !line.startsWith("#")) {
-                    bestVariant = resolveUrl(finalUrl, line);
+                if (line.startsWith("#EXT-X-STREAM-INF")) {
+                    nextIsAvc = line.contains("avc1");
+                } else if (!line.isEmpty() && !line.startsWith("#")) {
+                    String vUrl = resolveUrl(finalUrl, line);
+                    bestVariant = vUrl;
+                    if (nextIsAvc) bestAvcVariant = vUrl;
                 }
             }
-            if (!bestVariant.isEmpty()) {
-                return resolveHlsSegments(bestVariant, false);
+            String chosen = !bestAvcVariant.isEmpty() ? bestAvcVariant : bestVariant;
+            if (!chosen.isEmpty()) {
+                return resolveHlsSegments(chosen, false);
             }
         }
         java.util.List<String> segs = new java.util.ArrayList<>();
