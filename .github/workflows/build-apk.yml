@@ -33,6 +33,9 @@ jobs:
           fi
           if [ -f "native/NewPipePlugin.java" ]; then
             cp native/NewPipePlugin.java android/app/src/main/java/com/streambox/app/NewPipePlugin.java
+            if [ -f "android/variables.gradle" ]; then
+              sed -i 's/minSdkVersion = 22/minSdkVersion = 24/' android/variables.gradle
+            fi
             if ! grep -q "NewPipeExtractor" android/app/build.gradle; then
               sed -i 's/dependencies {/dependencies {\n    implementation "com.github.TeamNewPipe:NewPipeExtractor:v0.27.1"\n    implementation "com.squareup.okhttp3:okhttp:4.12.0"\n    implementation "com.moizhassan.ffmpeg:ffmpeg-kit-16kb:6.1.1"/' android/app/build.gradle
             fi
