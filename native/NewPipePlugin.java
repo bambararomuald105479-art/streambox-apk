@@ -426,72 +426,11 @@ public class NewPipePlugin extends Plugin {
     }
 
     private void muxVideoAndAudio(java.io.File videoFile, java.io.File audioFile, java.io.File outFile) throws IOException {
-        android.media.MediaExtractor vEx = new android.media.MediaExtractor();
-        android.media.MediaExtractor aEx = new android.media.MediaExtractor();
-        android.media.MediaMuxer muxer = new android.media.MediaMuxer(outFile.getAbsolutePath(), android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-        try {
-            vEx.setDataSource(videoFile.getAbsolutePath());
-            aEx.setDataSource(audioFile.getAbsolutePath());
-            int vTrack = -1, aTrack = -1, muxV = -1, muxA = -1;
-            for (int i = 0; i < vEx.getTrackCount(); i++) {
-                android.media.MediaFormat fmt = vEx.getTrackFormat(i);
-                String mime = fmt.getString(android.media.MediaFormat.KEY_MIME);
-                if (mime != null && mime.startsWith("video/")) {
-                    vEx.selectTrack(i);
-                    vTrack = i;
-                    muxV = muxer.addTrack(fmt);
-                    break;
-                }
-            }
-            for (int i = 0; i < aEx.getTrackCount(); i++) {
-                android.media.MediaFormat fmt = aEx.getTrackFormat(i);
-                String mime = fmt.getString(android.media.MediaFormat.KEY_MIME);
-                if (mime != null && mime.startsWith("audio/")) {
-                    aEx.selectTrack(i);
-                    aTrack = i;
-                    muxA = muxer.addTrack(fmt);
-                    break;
-                }
-            }
-            muxer.start();
-            java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocate(1024 * 1024);
-            android.media.MediaCodec.BufferInfo info = new android.media.MediaCodec.BufferInfo();
-            if (vTrack >= 0) {
-                long lastVPts = -1;
-                while (true) {
-                    int sz = vEx.readSampleData(buf, 0);
-                    if (sz < 0) break;
-                    long pts = vEx.getSampleTime();
-                    if (pts <= lastVPts) pts = lastVPts + 1;
-                    lastVPts = pts;
-                    info.offset = 0;
-                    info.size = sz;
-                    info.presentationTimeUs = pts;
-                    info.flags = vEx.getSampleFlags();
-                    muxer.writeSampleData(muxV, buf, info);
-                    vEx.advance();
-                }
-            }
-            if (aTrack >= 0) {
-                long lastAPts = -1;
-                while (true) {
-                    int sz = aEx.readSampleData(buf, 0);
-                    if (sz < 0) break;
-                    long pts = aEx.getSampleTime();
-                    if (pts <= lastAPts) pts = lastAPts + 1;
-                    lastAPts = pts;
-                    info.offset = 0;
-                    info.size = sz;
-                    info.presentationTimeUs = pts;
-                    info.flags = aEx.getSampleFlags();
-                    muxer.writeSampleData(muxA, buf, info);
-                    aEx.advance();
-                }
-            }
-        } finally {
-            try { muxer.stop(); muxer.release(); } catch (Exception ignored) {}
-            try { vEx.release(); } catch (Exception ignored) {}
-            try { aEx.release(); } catch (Exception ignored) {}
+        String cmd = String.format("-y -i \"%s\" -i \"%s\" -c copy -shortest \"%s\"",
+                videoFile.getAbsolutePath(), audioFile.getAbsolutePath(), outFile.getAbsolutePath());
+        com.arthenica.ffmpegkit.FFmpegSession session = com.arthenica.ffmpegkit.FFmpegKit.execute(cmd);
+        if (!com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.getReturnCode())) {
+            throw new IOException("FFmpeg error: " + session.getFailStackTrace());
         }
     }
 }
