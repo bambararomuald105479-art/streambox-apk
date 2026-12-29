@@ -88,6 +88,18 @@ public class NewPipePlugin extends Plugin {
                 if (bestVideo.isEmpty() && info.getHlsUrl() != null && !info.getHlsUrl().isEmpty()) {
                     bestVideo = info.getHlsUrl();
                 }
+                String bestMp4VideoOnly = "";
+                for (VideoStream vs : info.getVideoOnlyStreams()) {
+                    if (vs.getContent() != null && !vs.getContent().isEmpty()) {
+                        String suffix = vs.getFormat() != null ? vs.getFormat().getSuffix() : "";
+                        if ("mp4".equalsIgnoreCase(suffix)) {
+                            if (bestMp4VideoOnly.isEmpty() || "720p".equals(vs.getResolution()) || "480p".equals(vs.getResolution()) || "360p".equals(vs.getResolution())) {
+                                bestMp4VideoOnly = vs.getContent();
+                                if ("720p".equals(vs.getResolution())) break;
+                            }
+                        }
+                    }
+                }
                 if (bestVideo.isEmpty()) {
                     for (VideoStream vs : info.getVideoOnlyStreams()) {
                         if (vs.getContent() != null && !vs.getContent().isEmpty()) {
@@ -117,6 +129,7 @@ public class NewPipePlugin extends Plugin {
                     return;
                 }
                 ret.put("direct_url", bestVideo);
+                ret.put("mp4_video_url", bestMp4VideoOnly);
                 ret.put("audio_url", bestAudio);
                 ret.put("formats", formats);
                 call.resolve(ret);
@@ -197,6 +210,36 @@ public class NewPipePlugin extends Plugin {
                         .url(url)
                         .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
                         .build();
+                if (!audioUrl.isEmpty() && !filename.endsWith(".m4a") && !filename.endsWith(".mp3")) {
+                    java.io.File cacheDir = getContext().getCacheDir();
+                    java.io.File tempVid = new java.io.File(cacheDir, "sb_vid_" + System.currentTimeMillis() + ".mp4");
+                    java.io.File tempAud = new java.io.File(cacheDir, "sb_aud_" + System.currentTimeMillis() + ".m4a");
+                    java.io.File tempOut = new java.io.File(cacheDir, "sb_out_" + System.currentTimeMillis() + ".mp4");
+                    try {
+                        emitProgress(filename, 10);
+                        try (java.io.FileOutputStream vFos = new java.io.FileOutputStream(tempVid)) {
+                            downloadToStream(url, vFos);
+                        }
+                        emitProgress(filename, 50);
+                        try (java.io.FileOutputStream aFos = new java.io.FileOutputStream(tempAud)) {
+                            downloadToStream(audioUrl, aFos);
+                        }
+                        emitProgress(filename, 85);
+                        muxVideoAndAudio(tempVid, tempAud, tempOut);
+                        emitProgress(filename, 95);
+                        saveFileToDownloads(tempOut, filename, "video/mp4");
+                        emitProgress(filename, 100);
+                    } finally {
+                        tempVid.delete();
+                        tempAud.delete();
+                        tempOut.delete();
+                    }
+                    JSObject ret = new JSObject();
+                    ret.put("started", true);
+                    ret.put("path", filename);
+                    call.resolve(ret);
+                    return;
+                }
                 try (okhttp3.Response res = client.newCall(req).execute()) {
                     if (!res.isSuccessful() || res.body() == null) {
                         call.reject("HTTP " + res.code());
