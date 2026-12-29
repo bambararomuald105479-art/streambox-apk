@@ -406,24 +406,32 @@ public class NewPipePlugin extends Plugin {
             java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocate(1024 * 1024);
             android.media.MediaCodec.BufferInfo info = new android.media.MediaCodec.BufferInfo();
             if (vTrack >= 0) {
+                long lastVPts = -1;
                 while (true) {
                     int sz = vEx.readSampleData(buf, 0);
                     if (sz < 0) break;
+                    long pts = vEx.getSampleTime();
+                    if (pts <= lastVPts) pts = lastVPts + 1;
+                    lastVPts = pts;
                     info.offset = 0;
                     info.size = sz;
-                    info.presentationTimeUs = vEx.getSampleTime();
+                    info.presentationTimeUs = pts;
                     info.flags = vEx.getSampleFlags();
                     muxer.writeSampleData(muxV, buf, info);
                     vEx.advance();
                 }
             }
             if (aTrack >= 0) {
+                long lastAPts = -1;
                 while (true) {
                     int sz = aEx.readSampleData(buf, 0);
                     if (sz < 0) break;
+                    long pts = aEx.getSampleTime();
+                    if (pts <= lastAPts) pts = lastAPts + 1;
+                    lastAPts = pts;
                     info.offset = 0;
                     info.size = sz;
-                    info.presentationTimeUs = aEx.getSampleTime();
+                    info.presentationTimeUs = pts;
                     info.flags = aEx.getSampleFlags();
                     muxer.writeSampleData(muxA, buf, info);
                     aEx.advance();
