@@ -618,7 +618,7 @@
             </div>`;
           });
         } else if (vidId) {
-          const dlUrl = (IS_APK && (data.mp4_video_url || data.direct_url)) ? (data.mp4_video_url || data.direct_url) : `${API_BASE}/api/youtube/download?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "video")}`;
+          const dlUrl = (IS_APK && data.direct_url) ? data.direct_url : `${API_BASE}/api/youtube/download?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "video")}`;
           html += `<div class="format-item">
             <span>🎬 Vidéo (MP4)</span>
             <a href="javascript:void(0)" onclick='telechargerYoutubeAvecProgression("${dlUrl.replace(/"/g, '\\"')}", "${(title || "video").replace(/[^a-zA-Z0-9_-]/g, "_")}.mp4", ${itemJson}, "🎬 Vidéo MP4")'>⬇️ Télécharger</a>
