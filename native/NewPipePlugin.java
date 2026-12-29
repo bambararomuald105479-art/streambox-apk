@@ -31,7 +31,11 @@ import okhttp3.RequestBody;
 @CapacitorPlugin(name = "NewPipe")
 public class NewPipePlugin extends Plugin {
     private static boolean initialized = false;
-    private static final OkHttpClient client = new OkHttpClient();
+    private static final OkHttpClient client = new OkHttpClient.Builder()
+            .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .build();
 
     private static synchronized void ensureInit() {
         if (initialized) return;
@@ -157,8 +161,8 @@ public class NewPipePlugin extends Plugin {
                         call.reject("Aucun segment HLS trouvé");
                         return;
                     }
-                    java.util.List<String> audioSegments = (audioOnly || !audioUrl.isEmpty()) ? new java.util.ArrayList<>() : resolveHlsSegments(url, true);
-                    boolean hasSeparateAudio = !audioOnly && (!audioUrl.isEmpty() || (!audioSegments.isEmpty() && !audioSegments.equals(segments)));
+                    java.util.List<String> audioSegments = audioOnly ? new java.util.ArrayList<>() : resolveHlsSegments(url, true);
+                    boolean hasSeparateAudio = !audioOnly && !audioSegments.isEmpty() && !audioSegments.equals(segments);
                     java.io.File cacheDir = getContext().getCacheDir();
                     java.io.File tempVid = new java.io.File(cacheDir, "sb_vid_" + System.currentTimeMillis() + ".mp4");
                     java.io.File tempAud = new java.io.File(cacheDir, "sb_aud_" + System.currentTimeMillis() + ".m4a");
@@ -176,14 +180,10 @@ public class NewPipePlugin extends Plugin {
                         java.io.File finalSource = tempVid;
                         if (hasSeparateAudio) {
                             try (java.io.FileOutputStream aFos = new java.io.FileOutputStream(tempAud)) {
-                                if (!audioUrl.isEmpty()) {
-                                    downloadToStream(audioUrl, aFos);
-                                } else {
-                                    for (String seg : audioSegments) {
-                                        downloadToStream(seg, aFos);
-                                        doneSteps++;
-                                        emitProgress(filename, (doneSteps * 95) / Math.max(1, totalSteps));
-                                    }
+                                for (String seg : audioSegments) {
+                                    downloadToStream(seg, aFos);
+                                    doneSteps++;
+                                    emitProgress(filename, (doneSteps * 95) / Math.max(1, totalSteps));
                                 }
                             }
                             try {
@@ -400,7 +400,13 @@ public class NewPipePlugin extends Plugin {
                     .build();
             try (okhttp3.Response segRes = client.newCall(segReq).execute()) {
                 if (segRes.isSuccessful() && segRes.body() != null) {
-                    out.write(segRes.body().bytes());
+                    try (java.io.InputStream is = segRes.body().byteStream()) {
+                        byte[] buf = new byte[16384];
+                        int len;
+                        while ((len = is.read(buf)) != -1) {
+                            out.write(buf, 0, len);
+                        }
+                    }
                     return;
                 }
             } catch (IOException e) {
