@@ -583,6 +583,8 @@
           const streams = await ytStreamsNative(data.id);
           data.video_formats = streams.video_formats;
           data.direct_url = streams.direct_url;
+          data.mp4_video_url = streams.mp4_video_url;
+          data.audio_url = streams.audio_url;
         } else {
           const r = await fetch(`${API_BASE}/api/youtube/formats?url=${encodeURIComponent(url)}`);
           data = await r.json();
@@ -616,7 +618,7 @@
             </div>`;
           });
         } else if (vidId) {
-          const dlUrl = (IS_APK && data.direct_url) ? data.direct_url : `${API_BASE}/api/youtube/download?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "video")}`;
+          const dlUrl = (IS_APK && (data.mp4_video_url || data.direct_url)) ? (data.mp4_video_url || data.direct_url) : `${API_BASE}/api/youtube/download?id=${encodeURIComponent(vidId)}&title=${encodeURIComponent(title || "video")}`;
           html += `<div class="format-item">
             <span>🎬 Vidéo (MP4)</span>
             <a href="javascript:void(0)" onclick='telechargerYoutubeAvecProgression("${dlUrl.replace(/"/g, '\\"')}", "${(title || "video").replace(/[^a-zA-Z0-9_-]/g, "_")}.mp4", ${itemJson}, "🎬 Vidéo MP4")'>⬇️ Télécharger</a>
@@ -1579,6 +1581,7 @@
             if (np && (np.direct_url || (np.formats && np.formats.length))) {
               return {
                 direct_url: np.direct_url || (np.formats[0] && np.formats[0].url) || "",
+                mp4_video_url: np.mp4_video_url || "",
                 audio_url: np.audio_url || "",
                 video_formats: np.formats || []
               };
