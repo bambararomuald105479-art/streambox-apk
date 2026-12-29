@@ -105,8 +105,11 @@ public class NewPipePlugin extends Plugin {
                 String bestAudio = "";
                 for (AudioStream as : info.getAudioStreams()) {
                     if (as.getContent() != null && !as.getContent().isEmpty()) {
-                        bestAudio = as.getContent();
-                        break;
+                        String suffix = as.getFormat() != null ? as.getFormat().getSuffix() : "";
+                        if (bestAudio.isEmpty() || "m4a".equalsIgnoreCase(suffix) || "mp4".equalsIgnoreCase(suffix)) {
+                            bestAudio = as.getContent();
+                            if ("m4a".equalsIgnoreCase(suffix) || "mp4".equalsIgnoreCase(suffix)) break;
+                        }
                     }
                 }
                 if (bestVideo.isEmpty() && bestAudio.isEmpty()) {
