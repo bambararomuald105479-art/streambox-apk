@@ -392,15 +392,23 @@ public class NewPipePlugin extends Plugin {
     }
 
     private void downloadToStream(String segUrl, java.io.OutputStream out) throws IOException {
-        okhttp3.Request segReq = new okhttp3.Request.Builder()
-                .url(segUrl)
-                .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
-                .build();
-        try (okhttp3.Response segRes = client.newCall(segReq).execute()) {
-            if (segRes.isSuccessful() && segRes.body() != null) {
-                out.write(segRes.body().bytes());
+        IOException lastErr = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            okhttp3.Request segReq = new okhttp3.Request.Builder()
+                    .url(segUrl)
+                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+                    .build();
+            try (okhttp3.Response segRes = client.newCall(segReq).execute()) {
+                if (segRes.isSuccessful() && segRes.body() != null) {
+                    out.write(segRes.body().bytes());
+                    return;
+                }
+            } catch (IOException e) {
+                lastErr = e;
+                try { Thread.sleep(500); } catch (InterruptedException ignored) {}
             }
         }
+        if (lastErr != null) throw lastErr;
     }
 
     private void saveFileToDownloads(java.io.File src, String filename, String mime) throws IOException {
