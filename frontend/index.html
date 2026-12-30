@@ -133,6 +133,7 @@
   <div id="sub-tabs" style="display:flex;gap:8px;padding:0 16px 12px;overflow-x:auto;">
     <button class="sub-tab active" onclick="changerSousOnglet('search', this)" style="background:var(--accent);color:#fff;border:none;padding:6px 14px;border-radius:20px;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;">🏠 Accueil</button>
     <button class="sub-tab" onclick="changerSousOnglet('history', this)" style="background:var(--card);color:var(--muted);border:1px solid var(--border);padding:6px 14px;border-radius:20px;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;">🕒 Historique</button>
+    <button class="sub-tab" onclick="changerSousOnglet('channels', this)" style="background:var(--card);color:var(--muted);border:1px solid var(--border);padding:6px 14px;border-radius:20px;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;">📺 Chaînes</button>
     <button class="sub-tab" onclick="changerSousOnglet('library', this)" style="background:var(--card);color:var(--muted);border:1px solid var(--border);padding:6px 14px;border-radius:20px;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;">📚 Bibliothèque</button>
   </div>
 
@@ -235,6 +236,9 @@
       } else if (sub === "history") {
         libDiv.style.display = "none";
         afficherYoutube(getStore("history"));
+      } else if (sub === "channels") {
+        libDiv.style.display = "none";
+        afficherChainesYoutube();
       } else {
         libDiv.style.display = "none";
         const q = document.getElementById("search-input").value.trim();
@@ -604,6 +608,10 @@
           ${playHistoryStack.length > 1 ? `<button onclick="videoPrecedente()" style="flex:1;background:var(--card);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:10px;font-size:0.85rem;font-weight:700;cursor:pointer;">⏮️ Précédent</button>` : ""}
           <button onclick="videoSuivante()" style="flex:1;background:var(--card);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:10px;font-size:0.85rem;font-weight:700;cursor:pointer;">⏭️ Suivant</button>
         </div>
+        ${channel ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;">
+          <span onclick='ouvrirChaineYoutube("${channel.replace(/"/g, "&quot;")}")' style="font-size:0.85rem;font-weight:700;color:var(--text);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📺 ${channel} ›</span>
+          <button id="yt-sub-btn" onclick='toggleAbonnementChaine("${channel.replace(/"/g, "&quot;")}", this)' style="background:${isChaineAbonne(channel) ? "#222" : "var(--accent)"};color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;white-space:nowrap;">${isChaineAbonne(channel) ? "✅ Abonné" : "🔔 S'abonner"}</button>
+        </div>` : ""}
         <div style="display:flex;gap:8px;margin-bottom:12px;">
           <button onclick='saveStore("liked", ${itemJson}); this.textContent="👍 Aimé";' style="flex:1;background:var(--bg);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:10px;font-size:0.8rem;cursor:pointer;">👍 J'aime</button>
           <button onclick='saveStore("disliked", ${itemJson}); this.textContent="👎 Pas aimé";' style="flex:1;background:var(--bg);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:10px;font-size:0.8rem;cursor:pointer;">👎</button>
@@ -1569,6 +1577,51 @@
         chargerPlusSuggestions();
       }
     });
+
+    function getChainesAbonnees() {
+      try { return JSON.parse(localStorage.getItem("sb_yt_channels") || "[]"); } catch { return []; }
+    }
+    function isChaineAbonne(name) {
+      return getChainesAbonnees().some(c => c.name === name);
+    }
+    function toggleAbonnementChaine(name, btn) {
+      if (!name) return;
+      let list = getChainesAbonnees();
+      const idx = list.findIndex(c => c.name === name);
+      if (idx >= 0) {
+        list.splice(idx, 1);
+        if (btn) { btn.textContent = "🔔 S'abonner"; btn.style.background = "var(--accent)"; }
+      } else {
+        list.unshift({ name, addedAt: Date.now() });
+        if (btn) { btn.textContent = "✅ Abonné"; btn.style.background = "#222"; }
+      }
+      localStorage.setItem("sb_yt_channels", JSON.stringify(list));
+      if (currentTab === "youtube" && currentSubTab === "channels") afficherChainesYoutube();
+    }
+    function ouvrirChaineYoutube(name) {
+      if (!name) return;
+      fermerModal();
+      const searchBtn = document.querySelector(".sub-tab");
+      changerSousOnglet("search", searchBtn);
+      const inp = document.getElementById("search-input");
+      if (inp) inp.value = name;
+      tabSearchValues["youtube"] = name;
+      lancerRecherche();
+    }
+    function afficherChainesYoutube() {
+      const resDiv = document.getElementById("results");
+      const list = getChainesAbonnees();
+      if (!list.length) {
+        resDiv.innerHTML = `<div class="status-msg" style="padding:40px 16px;">📺 Aucune chaîne suivie.<br><span style="font-size:0.82rem;color:var(--muted);">Ouvre une vidéo et clique sur <b>🔔 S'abonner</b> pour ajouter sa chaîne ici.</span></div>`;
+        return;
+      }
+      resDiv.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px;padding:4px 0;">` + list.map(c => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;background:var(--card);border:1px solid var(--border);border-radius:12px;">
+          <div onclick='ouvrirChaineYoutube("${c.name.replace(/"/g, "&quot;")}")' style="flex:1;cursor:pointer;font-weight:700;font-size:0.95rem;color:var(--text);">📺 ${c.name}</div>
+          <button onclick='toggleAbonnementChaine("${c.name.replace(/"/g, "&quot;")}")' style="background:#2a1515;color:#ff8a8a;border:1px solid #522;padding:6px 10px;border-radius:8px;font-size:0.78rem;cursor:pointer;">Retirer</button>
+        </div>
+      `).join("") + `</div>`;
+    }
 
     async function ytStreamsNative(vidId) {
       window._newPipeDebugError = "";
