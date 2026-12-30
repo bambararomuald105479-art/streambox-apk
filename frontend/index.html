@@ -589,6 +589,9 @@
           data.direct_url = streams.direct_url;
           data.mp4_video_url = streams.mp4_video_url;
           data.audio_url = streams.audio_url;
+          data.uploader_url = streams.uploader_url || "";
+          data.uploader_avatar = streams.uploader_avatar || "";
+          if (streams.uploader_name && !channel) channel = streams.uploader_name;
         } else {
           const r = await fetch(`${API_BASE}/api/youtube/formats?url=${encodeURIComponent(url)}`);
           data = await r.json();
@@ -609,8 +612,8 @@
           <button onclick="videoSuivante()" style="flex:1;background:var(--card);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:10px;font-size:0.85rem;font-weight:700;cursor:pointer;">⏭️ Suivant</button>
         </div>
         ${channel ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;">
-          <span onclick='ouvrirChaineYoutube("${channel.replace(/"/g, "&quot;")}")' style="font-size:0.85rem;font-weight:700;color:var(--text);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📺 ${channel} ›</span>
-          <button id="yt-sub-btn" onclick='toggleAbonnementChaine("${channel.replace(/"/g, "&quot;")}", this)' style="background:${isChaineAbonne(channel) ? "#222" : "var(--accent)"};color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;white-space:nowrap;">${isChaineAbonne(channel) ? "✅ Abonné" : "🔔 S'abonner"}</button>
+          <span onclick='ouvrirChaineYoutube("${channel.replace(/"/g, "&quot;")}", "${(data.uploader_url || "").replace(/"/g, "&quot;")}")' style="display:flex;align-items:center;gap:8px;font-size:0.85rem;font-weight:700;color:var(--text);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${data.uploader_avatar ? `<img src="${data.uploader_avatar}" style="width:26px;height:26px;border-radius:50%;object-fit:cover;">` : "📺"} ${channel} ›</span>
+          <button id="yt-sub-btn" onclick='toggleAbonnementChaine("${channel.replace(/"/g, "&quot;")}", this, "${(data.uploader_url || "").replace(/"/g, "&quot;")}", "${(data.uploader_avatar || "").replace(/"/g, "&quot;")}")' style="background:${isChaineAbonne(channel) ? "#222" : "var(--accent)"};color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;white-space:nowrap;">${isChaineAbonne(channel) ? "✅ Abonné" : "🔔 S'abonner"}</button>
         </div>` : ""}
         <div style="display:flex;gap:8px;margin-bottom:12px;">
           <button onclick='saveStore("liked", ${itemJson}); this.textContent="👍 Aimé";' style="flex:1;background:var(--bg);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:10px;font-size:0.8rem;cursor:pointer;">👍 J'aime</button>
@@ -1584,7 +1587,7 @@
     function isChaineAbonne(name) {
       return getChainesAbonnees().some(c => c.name === name);
     }
-    function toggleAbonnementChaine(name, btn) {
+    function toggleAbonnementChaine(name, btn, url = "", avatar = "") {
       if (!name) return;
       let list = getChainesAbonnees();
       const idx = list.findIndex(c => c.name === name);
@@ -1592,15 +1595,38 @@
         list.splice(idx, 1);
         if (btn) { btn.textContent = "🔔 S'abonner"; btn.style.background = "var(--accent)"; }
       } else {
-        list.unshift({ name, addedAt: Date.now() });
+        list.unshift({ name, url, avatar, addedAt: Date.now() });
         if (btn) { btn.textContent = "✅ Abonné"; btn.style.background = "#222"; }
       }
       localStorage.setItem("sb_yt_channels", JSON.stringify(list));
       if (currentTab === "youtube" && currentSubTab === "channels") afficherChainesYoutube();
     }
-    function ouvrirChaineYoutube(name) {
-      if (!name) return;
+    async function ouvrirChaineYoutube(name, channelUrl = "") {
+      if (!name && !channelUrl) return;
       fermerModal();
+      const resDiv = document.getElementById("results");
+      if (IS_APK && channelUrl && window.Capacitor?.Plugins?.NewPipe?.getChannel) {
+        resDiv.innerHTML = `<div class="status-msg">⏳ Chargement de la chaîne ${name}...</div>`;
+        try {
+          const ch = await window.Capacitor.Plugins.NewPipe.getChannel({ url: channelUrl });
+          const subs = ch.subscribers > 0 ? `${(ch.subscribers >= 1000 ? (ch.subscribers / 1000).toFixed(1) + " k" : ch.subscribers)} abonnés` : "";
+          let headHtml = `
+            <div style="margin-bottom:14px;background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;">
+              ${ch.banner ? `<img src="${ch.banner}" style="width:100%;height:110px;object-fit:cover;display:block;">` : ""}
+              <div style="display:flex;align-items:center;gap:12px;padding:12px;">
+                ${ch.avatar ? `<img src="${ch.avatar}" style="width:52px;height:52px;border-radius:50%;object-fit:cover;">` : ""}
+                <div style="flex:1;min-width:0;">
+                  <div style="font-size:1.05rem;font-weight:800;color:var(--text);">${ch.name || name}</div>
+                  ${subs ? `<div style="font-size:0.78rem;color:var(--muted);">${subs}</div>` : ""}
+                </div>
+                <button onclick='toggleAbonnementChaine("${(ch.name || name).replace(/"/g, "&quot;")}", this, "${channelUrl.replace(/"/g, "&quot;")}", "${(ch.avatar || "").replace(/"/g, "&quot;")}")' style="background:${isChaineAbonne(ch.name || name) ? "#222" : "var(--accent)"};color:#fff;border:none;padding:7px 14px;border-radius:20px;font-size:0.8rem;font-weight:700;cursor:pointer;">${isChaineAbonne(ch.name || name) ? "✅ Abonné" : "S'abonner"}</button>
+              </div>
+            </div>`;
+          afficherYoutube(ch.videos || []);
+          resDiv.insertAdjacentHTML("afterbegin", headHtml);
+          return;
+        } catch {}
+      }
       const searchBtn = document.querySelector(".sub-tab");
       changerSousOnglet("search", searchBtn);
       const inp = document.getElementById("search-input");
@@ -1617,7 +1643,10 @@
       }
       resDiv.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px;padding:4px 0;">` + list.map(c => `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;background:var(--card);border:1px solid var(--border);border-radius:12px;">
-          <div onclick='ouvrirChaineYoutube("${c.name.replace(/"/g, "&quot;")}")' style="flex:1;cursor:pointer;font-weight:700;font-size:0.95rem;color:var(--text);">📺 ${c.name}</div>
+          <div onclick='ouvrirChaineYoutube("${c.name.replace(/"/g, "&quot;")}", "${(c.url || "").replace(/"/g, "&quot;")}")' style="flex:1;display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:700;font-size:0.95rem;color:var(--text);">
+            ${c.avatar ? `<img src="${c.avatar}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">` : "📺"}
+            <span>${c.name}</span>
+          </div>
           <button onclick='toggleAbonnementChaine("${c.name.replace(/"/g, "&quot;")}")' style="background:#2a1515;color:#ff8a8a;border:1px solid #522;padding:6px 10px;border-radius:8px;font-size:0.78rem;cursor:pointer;">Retirer</button>
         </div>
       `).join("") + `</div>`;
@@ -1636,6 +1665,9 @@
                 direct_url: np.direct_url || (np.formats[0] && np.formats[0].url) || "",
                 mp4_video_url: np.mp4_video_url || "",
                 audio_url: np.audio_url || "",
+                uploader_name: np.uploader_name || "",
+                uploader_url: np.uploader_url || "",
+                uploader_avatar: np.uploader_avatar || "",
                 video_formats: np.formats || []
               };
             } else {
