@@ -135,10 +135,59 @@ public class NewPipePlugin extends Plugin {
                 ret.put("direct_url", bestVideo);
                 ret.put("mp4_video_url", bestMp4VideoOnly);
                 ret.put("audio_url", bestAudio);
+                ret.put("uploader_name", info.getUploaderName() != null ? info.getUploaderName() : "");
+                ret.put("uploader_url", info.getUploaderUrl() != null ? info.getUploaderUrl() : "");
+                ret.put("uploader_avatar", info.getUploaderAvatars() != null && !info.getUploaderAvatars().isEmpty() ? info.getUploaderAvatars().get(0).getUrl() : "");
                 ret.put("formats", formats);
                 call.resolve(ret);
             } catch (Exception e) {
                 call.reject("Erreur NewPipe: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void getChannel(PluginCall call) {
+        String url = call.getString("url", "");
+        if (url.isEmpty()) {
+            call.reject("URL chaîne manquante");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                ensureInit();
+                org.schabi.newpipe.extractor.channel.ChannelInfo ch = org.schabi.newpipe.extractor.channel.ChannelInfo.getInfo(url);
+                JSObject ret = new JSObject();
+                ret.put("name", ch.getName() != null ? ch.getName() : "");
+                ret.put("url", ch.getUrl() != null ? ch.getUrl() : url);
+                ret.put("subscribers", ch.getSubscriberCount());
+                ret.put("avatar", ch.getAvatars() != null && !ch.getAvatars().isEmpty() ? ch.getAvatars().get(0).getUrl() : "");
+                ret.put("banner", ch.getBanners() != null && !ch.getBanners().isEmpty() ? ch.getBanners().get(0).getUrl() : "");
+                JSArray videos = new JSArray();
+                for (org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo tab : ch.getTabs() != null ? java.util.Collections.<org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo>emptyList() : java.util.Collections.<org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo>emptyList()) {}
+                if (ch.getTabs() != null) {
+                    for (org.schabi.newpipe.extractor.linkhandler.ListLinkHandler tabHandler : ch.getTabs()) {
+                        try {
+                            org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo tabInfo = org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getInfo(tabHandler);
+                            for (org.schabi.newpipe.extractor.InfoItem item : tabInfo.getRelatedItems()) {
+                                if (item instanceof org.schabi.newpipe.extractor.stream.StreamInfoItem) {
+                                    org.schabi.newpipe.extractor.stream.StreamInfoItem si = (org.schabi.newpipe.extractor.stream.StreamInfoItem) item;
+                                    JSObject v = new JSObject();
+                                    v.put("title", si.getName());
+                                    v.put("url", si.getUrl());
+                                    v.put("channel", ch.getName());
+                                    v.put("thumbnail", si.getThumbnails() != null && !si.getThumbnails().isEmpty() ? si.getThumbnails().get(0).getUrl() : "");
+                                    videos.put(v);
+                                }
+                            }
+                            if (videos.length() > 0) break;
+                        } catch (Exception ignored) {}
+                    }
+                }
+                ret.put("videos", videos);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Erreur chaîne: " + e.getMessage());
             }
         }).start();
     }
