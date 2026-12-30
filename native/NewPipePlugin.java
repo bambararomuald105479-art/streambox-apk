@@ -168,7 +168,7 @@ public class NewPipePlugin extends Plugin {
                 if (ch.getTabs() != null) {
                     for (org.schabi.newpipe.extractor.linkhandler.ListLinkHandler tabHandler : ch.getTabs()) {
                         try {
-                            org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo tabInfo = org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getInfo(tabHandler);
+                            org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo tabInfo = org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getInfo(org.schabi.newpipe.extractor.ServiceList.YouTube, tabHandler);
                             for (org.schabi.newpipe.extractor.InfoItem item : tabInfo.getRelatedItems()) {
                                 if (item instanceof org.schabi.newpipe.extractor.stream.StreamInfoItem) {
                                     org.schabi.newpipe.extractor.stream.StreamInfoItem si = (org.schabi.newpipe.extractor.stream.StreamInfoItem) item;
