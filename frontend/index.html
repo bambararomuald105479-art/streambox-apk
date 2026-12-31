@@ -1432,7 +1432,21 @@
               headers: { "Referer": "https://anime-sama.fr/", "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36" }
             });
             const html = typeof res.data === "string" ? res.data : JSON.stringify(res.data || "");
-            const m = html.match(/(?:sources\s*:\s*\[\s*["']|file\s*:\s*["']|src\s*=\s*["'])(https?:\/\/[^"'\s]+\.(?:mp4|m3u8)[^"'\s]*)/i);
+            let m = html.match(/(?:sources\s*:\s*\[\s*["']|file\s*:\s*["']|src\s*=\s*["'])(https?:\/\/[^"'\s]+\.(?:mp4|m3u8)[^"'\s]*)/i);
+            if (!m) {
+              const pk = html.match(/eval\(function\(p,a,c,k,e,d\)\{.*?return p\}\('(.*?)',(\d+),(\d+),'([^']+)'\.split\('\|'\)/s);
+              if (pk) {
+                let pCode = pk[1], a = parseInt(pk[2], 10), c = parseInt(pk[3], 10), k = pk[4].split("|");
+                const digits = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+                const baseN = (num, b) => { let r = ""; while (num) { r = digits[num % b] + r; num = Math.floor(num / b); } return r || "0"; };
+                for (let idx = c - 1; idx >= 0; idx--) {
+                  const key = baseN(idx, a);
+                  const val = (idx < k.length && k[idx]) ? k[idx] : key;
+                  pCode = pCode.replace(new RegExp("\\b" + key + "\\b", "g"), val);
+                }
+                m = pCode.match(/(https?:\/\/[^\s"'<>]+\.(?:m3u8|mp4)[^\s"'<>]*)/i);
+              }
+            }
             if (m && m[1]) directUrl = m[1].replace(/\\\//g, "/");
           }
           if (!directUrl) continue;
