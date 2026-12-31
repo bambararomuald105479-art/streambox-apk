@@ -1384,8 +1384,7 @@
       const r = await fetch(`${API_BASE}/api/anime/links?slug=${encodeURIComponent(slug)}&saison=${saisonIdx}&lang=${encodeURIComponent(lang)}&ep=${ep}`);
       const data = await r.json();
       const allPlayers = data.players || [];
-      const withSize = allPlayers.filter(p => p.size_mb);
-      const players = withSize.length ? withSize : allPlayers;
+      const players = allPlayers;
       let html = `<div style="font-size:0.9rem;font-weight:700;margin-bottom:8px;">🎬 Épisode ${ep} (${lang.toUpperCase()}) — Choisis un lecteur :</div>`;
       html += `<video id="anime-video" controls playsinline style="width:100%;aspect-ratio:16/9;max-height:70vh;border-radius:12px;background:#000;margin-bottom:10px;display:none;"></video>`;
       if (players.length) {
@@ -1397,20 +1396,71 @@
           const dlBtn = p.direct_url
             ? `<a href="javascript:void(0)" onclick="telechargerAvecProgression('${API_BASE}/api/anime/download?url=${encodeURIComponent(p.direct_url)}&title=${encodeURIComponent(slug + '_ep' + ep)}', '${slug}_ep${ep}.mp4', '${slug}', (window.currentAnimeInfo&&window.currentAnimeInfo.nom)||'${slug}', (window.currentAnimeInfo&&window.currentAnimeInfo.image)||'', '🎬 ${sLabel.replace(/'/g, "\\'")} • Épisode ${ep} (${lang.toUpperCase()})')" style="background:#16a34a;color:#fff;padding:6px 10px;border-radius:8px;font-size:0.78rem;font-weight:700;text-decoration:none;">⬇️</a>`
             : '';
-          return `<div class="format-item" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <span>🔗 Lecteur ${i+1} • <b>${p.name}</b> <span style="color:var(--muted);font-size:0.8rem;">(${sizeLabel})</span></span>
-            <div style="display:flex;gap:6px;align-items:center;">${playBtn}${dlBtn}</div>
+          return `<div id="anime-player-row-${i}" class="format-item" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span>🔗 Lecteur ${i+1} • <b>${p.name}</b> <span id="anime-player-size-${i}" style="color:var(--muted);font-size:0.8rem;">(${sizeLabel})</span></span>
+            <div id="anime-player-actions-${i}" style="display:flex;gap:6px;align-items:center;">${playBtn}${dlBtn}</div>
           </div>`;
         }).join("");
       } else {
         html += `<div class="status-msg">Aucun lecteur trouvé pour cet épisode.</div>`;
       }
       pDiv.innerHTML = html;
+      if (IS_APK && window.Capacitor?.Plugins?.CapacitorHttp) {
+        resoudreLecteursExternesApk(players, slug, ep, sLabel, lang);
+      }
       if (autoPlay || resumeTime > 0) {
         const firstDirect = players.find(p => p.direct_url);
         if (firstDirect) {
           choisirLecteurAnime(firstDirect.direct_url, null);
         }
+      }
+    }
+
+    async function resoudreLecteursExternesApk(players, slug, ep, sLabel, lang) {
+      const http = window.Capacitor?.Plugins?.CapacitorHttp;
+      if (!http) return;
+      for (let i = 0; i < players.length; i++) {
+        const p = players[i];
+        if (p.size_mb && p.direct_url) continue;
+        const targetUrl = p.direct_url || p.embed_url;
+        if (!targetUrl) continue;
+        try {
+          let directUrl = p.direct_url || "";
+          if (!directUrl && p.embed_url) {
+            const res = await http.get({
+              url: p.embed_url,
+              headers: { "Referer": "https://anime-sama.fr/", "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36" }
+            });
+            const html = typeof res.data === "string" ? res.data : JSON.stringify(res.data || "");
+            const m = html.match(/(?:sources\s*:\s*\[\s*["']|file\s*:\s*["']|src\s*=\s*["'])(https?:\/\/[^"'\s]+\.(?:mp4|m3u8)[^"'\s]*)/i);
+            if (m && m[1]) directUrl = m[1].replace(/\\\//g, "/");
+          }
+          if (!directUrl) continue;
+          let sizeMb = p.size_mb || null;
+          if (!sizeMb && !directUrl.includes(".m3u8")) {
+            try {
+              const hRes = await http.request({
+                method: "HEAD",
+                url: directUrl,
+                headers: { "Referer": p.embed_url || directUrl, "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36" }
+              });
+              const cl = hRes.headers?.["content-length"] || hRes.headers?.["Content-Length"];
+              if (cl && parseInt(cl, 10) > 100000) {
+                sizeMb = (parseInt(cl, 10) / 1048576).toFixed(1);
+              }
+            } catch {}
+          }
+          const sizeEl = document.getElementById(`anime-player-size-${i}`);
+          if (sizeEl) {
+            sizeEl.textContent = sizeMb ? `(${sizeMb} Mo)` : (directUrl.includes(".m3u8") ? "(Stream HLS)" : "(Direct)");
+          }
+          const actEl = document.getElementById(`anime-player-actions-${i}`);
+          if (actEl && !p.direct_url) {
+            const safeUrl = directUrl.replace(/'/g, "\\'");
+            const dlCall = `telechargerAvecProgression('${API_BASE}/api/anime/download?url=${encodeURIComponent(directUrl)}&title=${encodeURIComponent(slug + '_ep' + ep)}', '${slug}_ep${ep}.mp4', '${slug}', (window.currentAnimeInfo&&window.currentAnimeInfo.nom)||'${slug}', (window.currentAnimeInfo&&window.currentAnimeInfo.image)||'', '🎬 ${sLabel.replace(/'/g, "\\'")} • Épisode ${ep} (${lang.toUpperCase()})')`;
+            actEl.innerHTML = `<button onclick="choisirLecteurAnime('${safeUrl}', this)" class="anime-p-btn" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:6px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">▶️ Lire</button><a href="javascript:void(0)" onclick="${dlCall}" style="background:#16a34a;color:#fff;padding:6px 10px;border-radius:8px;font-size:0.78rem;font-weight:700;text-decoration:none;">⬇️</a>`;
+          }
+        } catch {}
       }
     }
 
