@@ -1488,11 +1488,22 @@
           const actEl = document.getElementById(`anime-player-actions-${i}`);
           if (actEl && !p.direct_url) {
             const safeUrl = directUrl.replace(/'/g, "\\'");
+            const safeRef = (p.embed_url || "").replace(/'/g, "\\'");
             const dlCall = `telechargerAvecProgression('${API_BASE}/api/anime/download?url=${encodeURIComponent(directUrl)}&title=${encodeURIComponent(slug + '_ep' + ep)}', '${slug}_ep${ep}.mp4', '${slug}', (window.currentAnimeInfo&&window.currentAnimeInfo.nom)||'${slug}', (window.currentAnimeInfo&&window.currentAnimeInfo.image)||'', '🎬 ${sLabel.replace(/'/g, "\\'")} • Épisode ${ep} (${lang.toUpperCase()})')`;
-            actEl.innerHTML = `<button onclick="choisirLecteurAnime('${safeUrl}', this)" class="anime-p-btn" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:6px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">▶️ Lire</button><a href="javascript:void(0)" onclick="${dlCall}" style="background:#16a34a;color:#fff;padding:6px 10px;border-radius:8px;font-size:0.78rem;font-weight:700;text-decoration:none;">⬇️</a>`;
+            actEl.innerHTML = `<button onclick="lireAvecExoPlayer('${safeUrl}', '${safeRef}', this)" class="anime-p-btn" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:6px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">▶️ Lire</button><a href="javascript:void(0)" onclick="${dlCall}" style="background:#16a34a;color:#fff;padding:6px 10px;border-radius:8px;font-size:0.78rem;font-weight:700;text-decoration:none;">⬇️</a>`;
           }
         } catch {}
       }
+    }
+
+    async function lireAvecExoPlayer(url, referer, btn) {
+      if (IS_APK && window.Capacitor?.Plugins?.NewPipe?.playWithReferer) {
+        try {
+          await window.Capacitor.Plugins.NewPipe.playWithReferer({ url, referer });
+          return;
+        } catch {}
+      }
+      choisirLecteurAnime(url, btn);
     }
 
     let animeHls = null;
