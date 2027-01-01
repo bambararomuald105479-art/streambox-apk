@@ -88,7 +88,14 @@ public class NewPipePlugin extends Plugin {
             return;
         }
         new Thread(() -> {
+            android.os.PowerManager.WakeLock wl = null;
             try {
+                android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    wl = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "StreamBox::DownloadWakeLock");
+                    wl.acquire(30 * 60 * 1000L);
+                }
+                emitProgress(filename, 0);
                 ensureInit();
                 StreamInfo info = StreamInfo.getInfo(url);
                 JSObject ret = new JSObject();
@@ -263,7 +270,14 @@ public class NewPipePlugin extends Plugin {
             return;
         }
         new Thread(() -> {
+            android.os.PowerManager.WakeLock wl = null;
             try {
+                android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    wl = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "StreamBox::DownloadWakeLock");
+                    wl.acquire(30 * 60 * 1000L);
+                }
+                emitProgress(filename, 0);
                 ensureInit();
                 org.schabi.newpipe.extractor.channel.ChannelInfo ch = org.schabi.newpipe.extractor.channel.ChannelInfo.getInfo(url);
                 JSObject ret = new JSObject();
@@ -378,7 +392,14 @@ public class NewPipePlugin extends Plugin {
             return;
         }
         new Thread(() -> {
+            android.os.PowerManager.WakeLock wl = null;
             try {
+                android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    wl = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "StreamBox::DownloadWakeLock");
+                    wl.acquire(30 * 60 * 1000L);
+                }
+                emitProgress(filename, 0);
                 if (url.contains(".m3u8")) {
                     boolean audioOnly = filename.endsWith(".m4a") || filename.endsWith(".mp3");
                     java.util.List<String> segments = resolveHlsSegments(url, audioOnly);
@@ -525,7 +546,12 @@ public class NewPipePlugin extends Plugin {
                     call.resolve(ret);
                 }
             } catch (Exception e) {
+                updateDownloadNotification(filename, 0, true, true);
                 call.reject("Erreur téléchargement: " + e.getMessage());
+            } finally {
+                if (wl != null && wl.isHeld()) {
+                    try { wl.release(); } catch (Exception ignored) {}
+                }
             }
         }).start();
     }
@@ -614,6 +640,43 @@ public class NewPipePlugin extends Plugin {
         prog.put("filename", filename);
         prog.put("progress", pct);
         notifyListeners("downloadProgress", prog);
+        updateDownloadNotification(filename, pct, pct >= 100, false);
+    }
+
+    private void updateDownloadNotification(String filename, int pct, boolean done, boolean error) {
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            String channelId = "streambox_downloads";
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                android.app.NotificationChannel ch = nm.getNotificationChannel(channelId);
+                if (ch == null) {
+                    ch = new android.app.NotificationChannel(channelId, "Téléchargements StreamBox", android.app.NotificationManager.IMPORTANCE_LOW);
+                    nm.createNotificationChannel(ch);
+                }
+            }
+            android.app.Notification.Builder nb = (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
+                    ? new android.app.Notification.Builder(getContext(), channelId)
+                    : new android.app.Notification.Builder(getContext());
+            nb.setSmallIcon(android.R.drawable.stat_sys_download)
+              .setContentTitle(filename);
+            if (error) {
+                nb.setSmallIcon(android.R.drawable.stat_notify_error)
+                  .setContentText("❌ Échec du téléchargement")
+                  .setOngoing(false)
+                  .setProgress(0, 0, false);
+            } else if (done) {
+                nb.setSmallIcon(android.R.drawable.stat_sys_download_done)
+                  .setContentText("✅ Téléchargement terminé")
+                  .setOngoing(false)
+                  .setProgress(0, 0, false);
+            } else {
+                nb.setContentText("Téléchargement en cours... " + (pct >= 0 ? pct + "%" : ""))
+                  .setOngoing(true)
+                  .setProgress(100, Math.max(0, pct), pct < 0);
+            }
+            nm.notify(Math.abs(filename.hashCode()), nb.build());
+        } catch (Exception ignored) {}
     }
 
     private void downloadToStream(String segUrl, java.io.OutputStream out) throws IOException {
