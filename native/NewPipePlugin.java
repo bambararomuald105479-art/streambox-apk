@@ -88,14 +88,7 @@ public class NewPipePlugin extends Plugin {
             return;
         }
         new Thread(() -> {
-            android.os.PowerManager.WakeLock wl = null;
             try {
-                android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
-                if (pm != null) {
-                    wl = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "StreamBox::DownloadWakeLock");
-                    wl.acquire(30 * 60 * 1000L);
-                }
-                emitProgress(filename, 0);
                 ensureInit();
                 StreamInfo info = StreamInfo.getInfo(url);
                 JSObject ret = new JSObject();
@@ -270,14 +263,7 @@ public class NewPipePlugin extends Plugin {
             return;
         }
         new Thread(() -> {
-            android.os.PowerManager.WakeLock wl = null;
             try {
-                android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
-                if (pm != null) {
-                    wl = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "StreamBox::DownloadWakeLock");
-                    wl.acquire(30 * 60 * 1000L);
-                }
-                emitProgress(filename, 0);
                 ensureInit();
                 org.schabi.newpipe.extractor.channel.ChannelInfo ch = org.schabi.newpipe.extractor.channel.ChannelInfo.getInfo(url);
                 JSObject ret = new JSObject();
