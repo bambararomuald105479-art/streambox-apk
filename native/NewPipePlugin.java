@@ -302,6 +302,73 @@ public class NewPipePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void downloadCompressed(PluginCall call) {
+        String url = call.getString("url", "");
+        String filename = call.getString("filename", "anime_720p.mp4");
+        if (url.isEmpty()) {
+            call.reject("URL manquante");
+            return;
+        }
+        new Thread(() -> {
+            java.io.File cacheDir = getContext().getCacheDir();
+            java.io.File tempIn = new java.io.File(cacheDir, "sb_raw_" + System.currentTimeMillis() + ".mp4");
+            java.io.File tempOut = new java.io.File(cacheDir, "sb_cmp_" + System.currentTimeMillis() + ".mp4");
+            try {
+                emitProgress(filename, 5);
+                okhttp3.Request req = new okhttp3.Request.Builder()
+                        .url(url)
+                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+                        .build();
+                try (okhttp3.Response res = client.newCall(req).execute()) {
+                    if (!res.isSuccessful() || res.body() == null) {
+                        call.reject("HTTP " + res.code());
+                        return;
+                    }
+                    long total = res.body().contentLength();
+                    try (java.io.InputStream is = res.body().byteStream();
+                         java.io.FileOutputStream fos = new java.io.FileOutputStream(tempIn)) {
+                        byte[] buf = new byte[16384];
+                        int len;
+                        long received = 0;
+                        int lastPct = 5;
+                        while ((len = is.read(buf)) != -1) {
+                            fos.write(buf, 0, len);
+                            received += len;
+                            if (total > 0) {
+                                int pct = 5 + (int) ((received * 55L) / total);
+                                if (pct >= lastPct + 5) {
+                                    lastPct = pct;
+                                    emitProgress(filename, pct);
+                                }
+                            }
+                        }
+                    }
+                }
+                emitProgress(filename, 65);
+                String cmd = String.format("-y -i \"%s\" -vf \"scale=-2:720\" -c:v libx264 -preset veryfast -crf 26 -c:a aac -b:a 128k \"%s\"",
+                        tempIn.getAbsolutePath(), tempOut.getAbsolutePath());
+                com.arthenica.ffmpegkit.FFmpegSession session = com.arthenica.ffmpegkit.FFmpegKit.execute(cmd);
+                if (!com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.getReturnCode())) {
+                    call.reject("Erreur compression FFmpeg");
+                    return;
+                }
+                emitProgress(filename, 95);
+                saveFileToDownloads(tempOut, filename, "video/mp4");
+                emitProgress(filename, 100);
+                JSObject ret = new JSObject();
+                ret.put("started", true);
+                ret.put("path", filename);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Erreur compression: " + e.getMessage());
+            } finally {
+                tempIn.delete();
+                tempOut.delete();
+            }
+        }).start();
+    }
+
+    @PluginMethod
     public void download(PluginCall call) {
         String url = call.getString("url", "");
         String audioUrl = call.getString("audioUrl", "");
