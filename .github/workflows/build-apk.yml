@@ -31,6 +31,11 @@ jobs:
           if [ ! -d "android" ]; then
             npx cap add android
           fi
+          if [ -f "android/app/src/main/AndroidManifest.xml" ]; then
+            if ! grep -q "POST_NOTIFICATIONS" android/app/src/main/AndroidManifest.xml; then
+              sed -i 's/<manifest /<manifest /; s/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.WAKE_LOCK" \/>/' android/app/src/main/AndroidManifest.xml
+            fi
+          fi
           if [ -f "native/NewPipePlugin.java" ]; then
             cp native/NewPipePlugin.java android/app/src/main/java/com/streambox/app/NewPipePlugin.java
             if [ -f "android/variables.gradle" ]; then
