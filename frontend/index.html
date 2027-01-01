@@ -1449,6 +1449,12 @@
               }
             }
             if (m && m[1]) directUrl = m[1].replace(/\\\//g, "/");
+            if (!directUrl && window.Capacitor?.Plugins?.NewPipe?.extractVideoFromEmbed) {
+              try {
+                const ext = await window.Capacitor.Plugins.NewPipe.extractVideoFromEmbed({ url: p.embed_url });
+                if (ext && ext.url) directUrl = ext.url;
+              } catch {}
+            }
           }
           if (!directUrl) continue;
           let sizeMb = p.size_mb || null;
