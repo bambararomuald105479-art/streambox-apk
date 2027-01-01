@@ -147,6 +147,48 @@ public class NewPipePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void playWithReferer(PluginCall call) {
+        String url = call.getString("url", "");
+        String referer = call.getString("referer", "");
+        if (url.isEmpty()) {
+            call.reject("URL manquante");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            try {
+                android.app.Dialog dialog = new android.app.Dialog(getActivity(), android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+                androidx.media3.ui.PlayerView playerView = new androidx.media3.ui.PlayerView(getActivity());
+                dialog.setContentView(playerView);
+
+                java.util.Map<String, String> headers = new java.util.HashMap<>();
+                headers.put("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+                if (!referer.isEmpty()) headers.put("Referer", referer);
+
+                androidx.media3.datasource.DefaultHttpDataSource.Factory dsFactory =
+                        new androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                                .setDefaultRequestProperties(headers);
+
+                androidx.media3.exoplayer.ExoPlayer player = new androidx.media3.exoplayer.ExoPlayer.Builder(getActivity())
+                        .setMediaSourceFactory(new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dsFactory))
+                        .build();
+
+                playerView.setPlayer(player);
+                player.setMediaItem(androidx.media3.common.MediaItem.fromUri(Uri.parse(url)));
+                player.prepare();
+                player.setPlayWhenReady(true);
+
+                dialog.setOnDismissListener(d -> {
+                    player.release();
+                });
+                dialog.show();
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("Erreur ExoPlayer: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
     public void getChannel(PluginCall call) {
         String url = call.getString("url", "");
         if (url.isEmpty()) {
