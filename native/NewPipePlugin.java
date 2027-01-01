@@ -327,7 +327,6 @@ public class NewPipePlugin extends Plugin {
                 okhttp3.Request.Builder reqB = new okhttp3.Request.Builder()
                         .url(url)
                         .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
-                if (!referer.isEmpty()) reqB.header("Referer", referer);
                 okhttp3.Request req = reqB.build();
                 try (okhttp3.Response res = client.newCall(req).execute()) {
                     if (!res.isSuccessful() || res.body() == null) {
