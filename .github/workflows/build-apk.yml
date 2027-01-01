@@ -33,8 +33,14 @@ jobs:
           fi
           if [ -f "android/app/src/main/AndroidManifest.xml" ]; then
             if ! grep -q "POST_NOTIFICATIONS" android/app/src/main/AndroidManifest.xml; then
-              sed -i 's/<manifest /<manifest /; s/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.WAKE_LOCK" \/>/' android/app/src/main/AndroidManifest.xml
+              sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.WAKE_LOCK" \/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" \/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" \/>/' android/app/src/main/AndroidManifest.xml
             fi
+            if ! grep -q "DownloadService" android/app/src/main/AndroidManifest.xml; then
+              sed -i 's/<\/application>/    <service android:name=".DownloadService" android:foregroundServiceType="dataSync" android:exported="false" \/>\n    <\/application>/' android/app/src/main/AndroidManifest.xml
+            fi
+          fi
+          if [ -f "native/DownloadService.java" ]; then
+            cp native/DownloadService.java android/app/src/main/java/com/streambox/app/DownloadService.java
           fi
           if [ -f "native/NewPipePlugin.java" ]; then
             cp native/NewPipePlugin.java android/app/src/main/java/com/streambox/app/NewPipePlugin.java
