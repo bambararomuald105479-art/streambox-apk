@@ -1387,7 +1387,7 @@
       const players = allPlayers;
       let html = `<div style="font-size:0.9rem;font-weight:700;margin-bottom:8px;">🎬 Épisode ${ep} (${lang.toUpperCase()}) — Choisis un lecteur :</div>`;
       html += `<video id="anime-video" controls playsinline style="width:100%;aspect-ratio:16/9;max-height:70vh;border-radius:12px;background:#000;margin-bottom:10px;display:none;"></video>`;
-      html += `<iframe id="anime-iframe" allowfullscreen allow="autoplay; encrypted-media" frameborder="0" style="width:100%;aspect-ratio:16/9;max-height:70vh;border-radius:12px;background:#000;margin-bottom:10px;display:none;"></iframe>`;
+      html += `<iframe id="anime-iframe" sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen allow="autoplay; encrypted-media" frameborder="0" style="width:100%;aspect-ratio:16/9;max-height:70vh;border-radius:12px;background:#000;margin-bottom:10px;display:none;"></iframe>`;
       if (players.length) {
         html += players.map((p, i) => {
           const sizeLabel = p.size_mb ? `${p.size_mb} Mo` : (p.direct_url ? 'Stream HLS' : 'Lecteur intégré');
