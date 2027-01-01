@@ -1395,7 +1395,7 @@
             ? `<button onclick="choisirLecteurAnime('${p.direct_url.replace(/'/g, "\\'")}', this)" class="anime-p-btn" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:6px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">▶️ Lire</button>`
             : `<button onclick="choisirLecteurAnimeEmbed('${(p.embed_url || "").replace(/'/g, "\\'")}', this)" class="anime-p-btn" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:6px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">▶️ Lire</button>`;
           const dlBtn = p.direct_url
-            ? `<a href="javascript:void(0)" onclick="telechargerAvecProgression('${API_BASE}/api/anime/download?url=${encodeURIComponent(p.direct_url)}&title=${encodeURIComponent(slug + '_ep' + ep)}', '${slug}_ep${ep}.mp4', '${slug}', (window.currentAnimeInfo&&window.currentAnimeInfo.nom)||'${slug}', (window.currentAnimeInfo&&window.currentAnimeInfo.image)||'', '🎬 ${sLabel.replace(/'/g, "\\'")} • Épisode ${ep} (${lang.toUpperCase()})')" style="background:#16a34a;color:#fff;padding:6px 10px;border-radius:8px;font-size:0.78rem;font-weight:700;text-decoration:none;">⬇️</a>`
+            ? `<a href="javascript:void(0)" onclick="telechargerAvecProgression('${API_BASE}/api/anime/download?url=${encodeURIComponent(p.direct_url)}&title=${encodeURIComponent(slug + '_ep' + ep)}', '${slug}_ep${ep}.mp4', '${slug}', (window.currentAnimeInfo&&window.currentAnimeInfo.nom)||'${slug}', (window.currentAnimeInfo&&window.currentAnimeInfo.image)||'', '🎬 ${sLabel.replace(/'/g, "\\'")} • Épisode ${ep} (${lang.toUpperCase()})')" style="background:#16a34a;color:#fff;padding:6px 10px;border-radius:8px;font-size:0.78rem;font-weight:700;text-decoration:none;">⬇️</a>${(IS_APK && !p.direct_url.includes('.m3u8') && p.size_mb && p.size_mb > 200) ? `<button onclick="telechargerAnimeCompresse('${p.direct_url.replace(/'/g, "\\'")}', '${slug}_ep${ep}_720p.mp4', this)" style="background:#d97706;color:#fff;border:none;padding:6px 9px;border-radius:8px;font-size:0.75rem;font-weight:700;cursor:pointer;" title="Télécharger HD compressé (~130 Mo)">⚡HD</button>` : ''}`
             : '';
           return `<div id="anime-player-row-${i}" class="format-item" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
             <span>🔗 Lecteur ${i+1} • <b>${p.name}</b> <span id="anime-player-size-${i}" style="color:var(--muted);font-size:0.8rem;">(${sizeLabel})</span></span>
@@ -1499,6 +1499,33 @@
             actEl.innerHTML = `<button onclick="lireAvecExoPlayer('${safeUrl}', '${safeRef}', this)" class="anime-p-btn" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:6px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">▶️ Lire</button><a href="javascript:void(0)" onclick="${dlCall}" style="background:#16a34a;color:#fff;padding:6px 10px;border-radius:8px;font-size:0.78rem;font-weight:700;text-decoration:none;">⬇️</a>`;
           }
         } catch {}
+      }
+    }
+
+    async function telechargerAnimeCompresse(url, filename, btn) {
+      if (!IS_APK || !window.Capacitor?.Plugins?.NewPipe?.downloadCompressed) {
+        alert("Compression disponible uniquement dans l'APK Android.");
+        return;
+      }
+      const origText = btn ? btn.textContent : "⚡HD";
+      if (btn) { btn.disabled = true; btn.textContent = "0%"; }
+      let listener = null;
+      try {
+        if (window.Capacitor.Plugins.NewPipe.addListener) {
+          listener = await window.Capacitor.Plugins.NewPipe.addListener("downloadProgress", (ev) => {
+            if (ev && ev.filename === filename && btn) {
+              btn.textContent = ev.progress < 65 ? `${ev.progress}%` : `⚡${ev.progress}%`;
+            }
+          });
+        }
+        await window.Capacitor.Plugins.NewPipe.downloadCompressed({ url, filename });
+        if (btn) btn.textContent = "✅";
+      } catch (e) {
+        alert("Erreur compression: " + (e?.message || e));
+        if (btn) btn.textContent = origText;
+      } finally {
+        if (btn) btn.disabled = false;
+        if (listener && listener.remove) listener.remove();
       }
     }
 
