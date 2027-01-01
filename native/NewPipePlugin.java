@@ -87,6 +87,9 @@ public class NewPipePlugin extends Plugin {
             call.reject("URL manquante");
             return;
         }
+        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(getContext(), android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            androidx.core.app.ActivityCompat.requestPermissions(getActivity(), new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 9002);
+        }
         new Thread(() -> {
             try {
                 ensureInit();
@@ -170,6 +173,9 @@ public class NewPipePlugin extends Plugin {
         if (url.isEmpty()) {
             call.reject("URL manquante");
             return;
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(getContext(), android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            androidx.core.app.ActivityCompat.requestPermissions(getActivity(), new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 9002);
         }
         getActivity().runOnUiThread(() -> {
             try {
@@ -309,16 +315,20 @@ public class NewPipePlugin extends Plugin {
             call.reject("URL manquante");
             return;
         }
+        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(getContext(), android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            androidx.core.app.ActivityCompat.requestPermissions(getActivity(), new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 9002);
+        }
         new Thread(() -> {
             java.io.File cacheDir = getContext().getCacheDir();
             java.io.File tempIn = new java.io.File(cacheDir, "sb_raw_" + System.currentTimeMillis() + ".mp4");
             java.io.File tempOut = new java.io.File(cacheDir, "sb_cmp_" + System.currentTimeMillis() + ".mp4");
             try {
                 emitProgress(filename, 5);
-                okhttp3.Request req = new okhttp3.Request.Builder()
+                okhttp3.Request.Builder reqB = new okhttp3.Request.Builder()
                         .url(url)
-                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
-                        .build();
+                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+                if (!referer.isEmpty()) reqB.header("Referer", referer);
+                okhttp3.Request req = reqB.build();
                 try (okhttp3.Response res = client.newCall(req).execute()) {
                     if (!res.isSuccessful() || res.body() == null) {
                         call.reject("HTTP " + res.code());
@@ -372,10 +382,14 @@ public class NewPipePlugin extends Plugin {
     public void download(PluginCall call) {
         String url = call.getString("url", "");
         String audioUrl = call.getString("audioUrl", "");
+        String referer = call.getString("referer", "");
         String filename = call.getString("filename", "streambox_video.mp4");
         if (url.isEmpty()) {
             call.reject("URL manquante");
             return;
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(getContext(), android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            androidx.core.app.ActivityCompat.requestPermissions(getActivity(), new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 9002);
         }
         new Thread(() -> {
             android.os.PowerManager.WakeLock wl = null;
@@ -384,6 +398,13 @@ public class NewPipePlugin extends Plugin {
                 if (pm != null) {
                     wl = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "StreamBox::DownloadWakeLock");
                     wl.acquire(30 * 60 * 1000L);
+                }
+                android.content.Intent svcIntent = new android.content.Intent(getContext(), DownloadService.class);
+                svcIntent.putExtra("title", filename);
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    getContext().startForegroundService(svcIntent);
+                } else {
+                    getContext().startService(svcIntent);
                 }
                 emitProgress(filename, 0);
                 if (url.contains(".m3u8")) {
@@ -438,10 +459,11 @@ public class NewPipePlugin extends Plugin {
                     call.resolve(ret);
                     return;
                 }
-                okhttp3.Request req = new okhttp3.Request.Builder()
+                okhttp3.Request.Builder reqB = new okhttp3.Request.Builder()
                         .url(url)
-                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
-                        .build();
+                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+                if (!referer.isEmpty()) reqB.header("Referer", referer);
+                okhttp3.Request req = reqB.build();
                 if (!audioUrl.isEmpty() && !filename.endsWith(".m4a") && !filename.endsWith(".mp3")) {
                     java.io.File cacheDir = getContext().getCacheDir();
                     java.io.File tempVid = new java.io.File(cacheDir, "sb_vid_" + System.currentTimeMillis() + ".mp4");
@@ -535,6 +557,7 @@ public class NewPipePlugin extends Plugin {
                 updateDownloadNotification(filename, 0, true, true);
                 call.reject("Erreur téléchargement: " + e.getMessage());
             } finally {
+                try { getContext().stopService(new android.content.Intent(getContext(), DownloadService.class)); } catch (Exception ignored) {}
                 if (wl != null && wl.isHeld()) {
                     try { wl.release(); } catch (Exception ignored) {}
                 }
@@ -661,7 +684,8 @@ public class NewPipePlugin extends Plugin {
                   .setOngoing(true)
                   .setProgress(100, Math.max(0, pct), pct < 0);
             }
-            nm.notify(Math.abs(filename.hashCode()), nb.build());
+            int notifId = (done || error) ? Math.abs(filename.hashCode()) : 9001;
+            nm.notify(notifId, nb.build());
         } catch (Exception ignored) {}
     }
 
