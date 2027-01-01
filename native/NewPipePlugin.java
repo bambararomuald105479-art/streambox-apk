@@ -31,7 +31,24 @@ import okhttp3.RequestBody;
 @CapacitorPlugin(name = "NewPipe")
 public class NewPipePlugin extends Plugin {
     private static boolean initialized = false;
+    private static final OkHttpClient bootstrapClient = new OkHttpClient();
+    private static final okhttp3.dnsoverhttps.DnsOverHttps dohDns;
+    static {
+        okhttp3.dnsoverhttps.DnsOverHttps d = null;
+        try {
+            d = new okhttp3.dnsoverhttps.DnsOverHttps.Builder()
+                    .client(bootstrapClient)
+                    .url(okhttp3.HttpUrl.get("https://cloudflare-dns.com/dns-query"))
+                    .bootstrapDnsHosts(
+                            java.net.InetAddress.getByAddress(new byte[]{1, 1, 1, 1}),
+                            java.net.InetAddress.getByAddress(new byte[]{1, 0, 0, 1})
+                    )
+                    .build();
+        } catch (Exception ignored) {}
+        dohDns = d;
+    }
     private static final OkHttpClient client = new OkHttpClient.Builder()
+            .dns(dohDns != null ? dohDns : okhttp3.Dns.SYSTEM)
             .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
             .writeTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
@@ -164,8 +181,8 @@ public class NewPipePlugin extends Plugin {
                 headers.put("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
                 if (!referer.isEmpty()) headers.put("Referer", referer);
 
-                androidx.media3.datasource.DefaultHttpDataSource.Factory dsFactory =
-                        new androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                androidx.media3.datasource.okhttp.OkHttpDataSource.Factory dsFactory =
+                        new androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(client)
                                 .setDefaultRequestProperties(headers);
 
                 androidx.media3.exoplayer.ExoPlayer player = new androidx.media3.exoplayer.ExoPlayer.Builder(getActivity())
@@ -184,6 +201,56 @@ public class NewPipePlugin extends Plugin {
                 call.resolve();
             } catch (Exception e) {
                 call.reject("Erreur ExoPlayer: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void extractVideoFromEmbed(PluginCall call) {
+        String embedUrl = call.getString("url", "");
+        if (embedUrl.isEmpty()) {
+            call.reject("URL manquante");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            try {
+                final android.webkit.WebView wv = new android.webkit.WebView(getContext());
+                wv.getSettings().setJavaScriptEnabled(true);
+                wv.getSettings().setDomStorageEnabled(true);
+                wv.getSettings().setMediaPlaybackRequiresUserGesture(false);
+                wv.getSettings().setUserAgentString("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+                final boolean[] done = {false};
+                final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+                Runnable timeoutTask = () -> {
+                    if (!done[0]) {
+                        done[0] = true;
+                        try { wv.destroy(); } catch (Exception ignored) {}
+                        call.reject("Timeout extraction WebView");
+                    }
+                };
+                handler.postDelayed(timeoutTask, 15000);
+                wv.setWebViewClient(new android.webkit.WebViewClient() {
+                    @Override
+                    public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView view, android.webkit.WebResourceRequest request) {
+                        String u = request.getUrl().toString();
+                        if (!done[0] && (u.contains(".mp4") || u.contains(".m3u8")) && !u.contains("favicon")) {
+                            done[0] = true;
+                            handler.removeCallbacks(timeoutTask);
+                            handler.post(() -> {
+                                try { wv.destroy(); } catch (Exception ignored) {}
+                                JSObject ret = new JSObject();
+                                ret.put("url", u);
+                                call.resolve(ret);
+                            });
+                        }
+                        return super.shouldInterceptRequest(view, request);
+                    }
+                });
+                java.util.Map<String, String> hdrs = new java.util.HashMap<>();
+                hdrs.put("Referer", "https://anime-sama.fr/");
+                wv.loadUrl(embedUrl, hdrs);
+            } catch (Exception e) {
+                call.reject("Erreur WebView: " + e.getMessage());
             }
         });
     }
