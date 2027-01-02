@@ -2002,8 +2002,15 @@
         if (!href || seen.has(href)) return;
         const fullUrl = href.startsWith("http") ? href : ("https://french-stream.net" + (href.startsWith("/") ? "" : "/") + href);
         const img = el.querySelector("img");
-        let poster = img ? (img.getAttribute("data-src") || img.getAttribute("src") || "") : "";
-        if (poster && !poster.startsWith("http")) poster = "https://french-stream.net" + (poster.startsWith("/") ? "" : "/") + poster;
+        let poster = "";
+        if (img) {
+          for (const attr of ["data-src", "data-lazy-src", "data-original", "src"]) {
+            const v = img.getAttribute(attr) || "";
+            if (v && !v.startsWith("data:")) { poster = v; break; }
+          }
+          if (poster.startsWith("//")) poster = "https:" + poster;
+          else if (poster && !poster.startsWith("http")) poster = "https://french-stream.net" + (poster.startsWith("/") ? "" : "/") + poster;
+        }
         const titleEl = el.querySelector(".short-title, .title, h2, h3, .film-title");
         const title = (titleEl ? titleEl.textContent : (a ? a.getAttribute("title") || a.textContent : "")).trim();
         if (!title) return;
@@ -2112,13 +2119,27 @@
           const doc = new DOMParser().parseFromString(htmlPage, "text/html");
           const players = [];
           const seen = new Set();
-          doc.querySelectorAll("[data-rel], iframe[src], a[href*='embed'], a[target='player']").forEach(el => {
-            const u = el.getAttribute("data-rel") || el.getAttribute("src") || el.getAttribute("href") || "";
-            if (!u || !u.startsWith("http") || seen.has(u) || /facebook|twitter|google/i.test(u)) return;
+          doc.querySelectorAll("[data-rel], [data-url], [data-link], [data-src], iframe[src], a[href*='embed'], a[target='player'], [onclick]").forEach(el => {
+            let u = el.getAttribute("data-rel") || el.getAttribute("data-url") || el.getAttribute("data-link") || el.getAttribute("data-src") || el.getAttribute("src") || el.getAttribute("href") || "";
+            if (!u || !u.startsWith("http")) {
+              const oc = el.getAttribute("onclick") || "";
+              const m = oc.match(/https?:\/\/[^"'\s)]+/i);
+              if (m) u = m[0];
+            }
+            if (!u || !u.startsWith("http") || seen.has(u) || /facebook|twitter|google|french-stream\.net\/(?:films|series|animes)/i.test(u)) return;
             seen.add(u);
             const label = (el.textContent || "").trim() || `Lecteur ${players.length + 1}`;
             players.push({ label: label.slice(0, 28), url: u });
           });
+          if (!players.length) {
+            const rawMatches = htmlPage.match(/https?:\/\/[^"'\s<>]+\/(?:embed|e|v|f|player)[^"'\s<>]*/gi) || [];
+            rawMatches.forEach(u => {
+              if (!seen.has(u) && !/french-stream/i.test(u)) {
+                seen.add(u);
+                players.push({ label: `Lecteur ${players.length + 1}`, url: u });
+              }
+            });
+          }
           const firstUrl = players.length ? players[0].url : "";
           const btnsHtml = players.map((p, idx) => `<button onclick="document.getElementById('film-iframe').src='${p.url.replace(/'/g, "\\'")}'; document.querySelectorAll('.film-p-btn').forEach(b=>b.style.background='var(--card)'); this.style.background='#2563eb';" class="film-p-btn" style="background:${idx===0?'#2563eb':'var(--card)'};color:#fff;border:1px solid var(--border);padding:5px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">🎬 ${p.label}</button>`).join("");
           const bodyHtml = `
