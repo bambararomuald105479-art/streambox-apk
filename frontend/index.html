@@ -429,6 +429,13 @@
           const data = await r.json();
           afficherRomans(data.results || []);
         } else if (currentTab === "films") {
+          if (IS_APK && window.Capacitor?.Plugins?.CapacitorHttp) {
+            const fsRes = await fsSearchNative(q);
+            if (fsRes.length) {
+              afficherFilms(fsRes);
+              return;
+            }
+          }
           const r = await fetch(`${API_BASE}/api/films/search?q=${encodeURIComponent(q)}`);
           const data = await r.json();
           afficherFilms(data.results || []);
@@ -509,10 +516,22 @@
             <div class="card-sub">${item.meta || item.slug}</div>
             ${progBar}
           </div>
-          <button class="btn-dl" onclick="${onClick}">${item.action ? 'Reprendre' : 'Voir'}</button>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button class="btn-dl" onclick="${onClick}">${item.action ? 'Reprendre' : 'Voir'}</button>
+            ${item.dlId ? `<button onclick="supprimerDlAnime('${item.dlId}')" style="background:#2a1515;color:#ff8a8a;border:1px solid #522;padding:8px 10px;border-radius:10px;font-size:0.85rem;cursor:pointer;" title="Supprimer">🗑️</button>` : ""}
+          </div>
         </div>
       `;
       }).join("");
+    }
+
+    function supprimerDlAnime(dlId) {
+      try {
+        let list = JSON.parse(localStorage.getItem("sb_anime_library") || "[]");
+        list = list.filter(x => x.dlId !== dlId);
+        localStorage.setItem("sb_anime_library", JSON.stringify(list));
+        if (currentTab === "anime" && animeSubTab === "library") afficherAnimes(list);
+      } catch {}
     }
 
     function ouvrirDepuisHistorique(slug, action, meta) {
@@ -1425,7 +1444,8 @@
             : `<button onclick="choisirLecteurAnimeEmbed('${(p.embed_url || "").replace(/'/g, "\\'")}', this)" class="anime-p-btn" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:6px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">▶️ Lire</button>`;
           const dlUrlAnime = IS_APK ? p.direct_url : `${API_BASE}/api/anime/download?url=${encodeURIComponent(p.direct_url)}&title=${encodeURIComponent(slug + '_ep' + ep)}`;
           const dlRefAnime = (p.embed_url || p.direct_url || "").replace(/'/g, "\\'");
-          const dlBtn = p.direct_url
+          const isSendvid = ((p.name || "") + (p.direct_url || "")).toLowerCase().includes("sendvid");
+          const dlBtn = (p.direct_url && !isSendvid)
             ? `<a href="javascript:void(0)" onclick="if(window.currentAnimeEp)window.currentAnimeEp.referer='${dlRefAnime}'; telechargerAvecProgression('${dlUrlAnime.replace(/'/g, "\\'")}', '${slug}_ep${ep}.mp4', '${slug}', (window.currentAnimeInfo&&window.currentAnimeInfo.nom)||'${slug}', (window.currentAnimeInfo&&window.currentAnimeInfo.image)||'', '🎬 ${sLabel.replace(/'/g, "\\'")} • Épisode ${ep} (${lang.toUpperCase()})')" style="background:#16a34a;color:#fff;padding:6px 10px;border-radius:8px;font-size:0.78rem;font-weight:700;text-decoration:none;">⬇️</a>`
             : '';
           return `<div id="anime-player-row-${i}" class="format-item" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -1972,10 +1992,49 @@
       }
     }
 
+    function parseFrenchStreamCards(html) {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const items = [];
+      const seen = new Set();
+      doc.querySelectorAll(".short-in, .short-story, article.short, .movie-item").forEach(el => {
+        const a = el.querySelector("a[href*='french-stream'], a.short-poster, a");
+        const href = a ? a.getAttribute("href") : "";
+        if (!href || seen.has(href)) return;
+        const fullUrl = href.startsWith("http") ? href : ("https://french-stream.net" + (href.startsWith("/") ? "" : "/") + href);
+        const img = el.querySelector("img");
+        let poster = img ? (img.getAttribute("data-src") || img.getAttribute("src") || "") : "";
+        if (poster && !poster.startsWith("http")) poster = "https://french-stream.net" + (poster.startsWith("/") ? "" : "/") + poster;
+        const titleEl = el.querySelector(".short-title, .title, h2, h3, .film-title");
+        const title = (titleEl ? titleEl.textContent : (a ? a.getAttribute("title") || a.textContent : "")).trim();
+        if (!title) return;
+        seen.add(href);
+        const isSeries = /serie|saison/i.test(fullUrl) || /saison/i.test(el.textContent || "");
+        items.push({ id: fullUrl, fs_url: fullUrl, title, poster, type: isSeries ? "series" : "movie", year: "" });
+      });
+      return items.slice(0, 30);
+    }
+
+    async function fsHomeNative() {
+      const html = await capFetchText("https://french-stream.net/", { "Referer": "https://french-stream.net/" });
+      return parseFrenchStreamCards(html);
+    }
+
+    async function fsSearchNative(q) {
+      const html = await capFetchText(`https://french-stream.net/?do=search&subaction=search&story=${encodeURIComponent(q)}`, { "Referer": "https://french-stream.net/" });
+      return parseFrenchStreamCards(html);
+    }
+
     async function chargerAccueilFilms() {
       const resDiv = document.getElementById("results");
-      resDiv.innerHTML = `<div class="status-msg">⏳ Chargement des Films & Séries...</div>`;
+      resDiv.innerHTML = `<div class="status-msg">⏳ Chargement des Films & Séries (French-Stream)...</div>`;
       try {
+        if (IS_APK && window.Capacitor?.Plugins?.CapacitorHttp) {
+          const fsItems = await fsHomeNative();
+          if (fsItems.length) {
+            afficherFilms(fsItems);
+            return;
+          }
+        }
         const r = await fetch(`${API_BASE}/api/films/home`);
         const data = await r.json();
         const movies = data.movies || [];
@@ -2029,9 +2088,11 @@
 
     function getFilmEmbedUrl(type, id, player = 1, s = 1, e = 1) {
       const eid = encodeURIComponent(id);
-      if (player === 1) return type === "movie" ? `https://vidsrc.cc/v2/embed/movie/${eid}` : `https://vidsrc.cc/v2/embed/tv/${eid}/${s}/${e}`;
-      if (player === 2) return type === "movie" ? `https://vidsrc.me/embed/movie?imdb=${eid}` : `https://vidsrc.me/embed/tv?imdb=${eid}&season=${s}&episode=${e}`;
-      return type === "movie" ? `https://vidsrc.to/embed/movie/${eid}` : `https://vidsrc.to/embed/tv/${eid}/${s}/${e}`;
+    function getFilmEmbedUrl(type, id, player, s = 1, e = 1) {
+      const eid = encodeURIComponent(id);
+      return type === "movie"
+        ? `https://frembed.xyz/api/film.php?id=${eid}`
+        : `https://frembed.xyz/api/serie.php?id=${eid}&sa=${s}&ep=${e}`;
     }
 
     function changerLecteurFilm(player, btn) {
@@ -2046,6 +2107,33 @@
     }
 
     async function ouvrirFilm(item) {
+      if (item.fs_url && IS_APK && window.Capacitor?.Plugins?.CapacitorHttp) {
+        ouvrirModal(item.title, `<div class="status-msg">⏳ Chargement des lecteurs VF/VOSTFR...</div>`);
+        try {
+          const htmlPage = await capFetchText(item.fs_url, { "Referer": "https://french-stream.net/" });
+          const doc = new DOMParser().parseFromString(htmlPage, "text/html");
+          const players = [];
+          const seen = new Set();
+          doc.querySelectorAll("[data-rel], iframe[src], a[href*='embed'], a[target='player']").forEach(el => {
+            const u = el.getAttribute("data-rel") || el.getAttribute("src") || el.getAttribute("href") || "";
+            if (!u || !u.startsWith("http") || seen.has(u) || /facebook|twitter|google/i.test(u)) return;
+            seen.add(u);
+            const label = (el.textContent || "").trim() || `Lecteur ${players.length + 1}`;
+            players.push({ label: label.slice(0, 28), url: u });
+          });
+          const firstUrl = players.length ? players[0].url : "";
+          const btnsHtml = players.map((p, idx) => `<button onclick="document.getElementById('film-iframe').src='${p.url.replace(/'/g, "\\'")}'; document.querySelectorAll('.film-p-btn').forEach(b=>b.style.background='var(--card)'); this.style.background='#2563eb';" class="film-p-btn" style="background:${idx===0?'#2563eb':'var(--card)'};color:#fff;border:1px solid var(--border);padding:5px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">🎬 ${p.label}</button>`).join("");
+          const bodyHtml = `
+            <div style="display:flex;gap:12px;margin-bottom:12px;align-items:flex-start;">
+              ${item.poster ? `<img src="${item.poster}" style="width:80px;border-radius:10px;object-fit:cover;flex-shrink:0;">` : ""}
+              <div style="flex:1;font-size:0.85rem;color:var(--muted);">Source : <b>French-Stream (VF / VOSTFR)</b></div>
+            </div>
+            ${players.length ? `<div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">${btnsHtml}</div><iframe id="film-iframe" src="${firstUrl}" sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen frameborder="0" style="width:100%;aspect-ratio:16/9;border-radius:12px;background:#000;"></iframe>` : `<div class="status-msg">Aucun lecteur trouvé sur cette fiche.</div>`}
+          `;
+          document.getElementById("modal-body").innerHTML = bodyHtml;
+          return;
+        } catch {}
+      }
       window._filmPlayer = 1;
       window._filmCtx = { type: item.type, id: item.id, s: 1, e: 1 };
       const embedUrl = getFilmEmbedUrl(item.type, item.id, 1, 1, 1);
@@ -2060,12 +2148,7 @@
           </div>
         </div>
         ${item.type === "series" ? `<div id="series-episodes-box" style="margin-bottom:12px;"><div class="status-msg" style="padding:8px;">⏳ Chargement des saisons et épisodes...</div></div>` : ""}
-        <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
-          <button onclick="changerLecteurFilm(1, this)" class="film-p-btn" style="background:#2563eb;color:#fff;border:1px solid var(--border);padding:5px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">🔗 Lecteur 1</button>
-          <button onclick="changerLecteurFilm(2, this)" class="film-p-btn" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:5px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">🔗 Lecteur 2</button>
-          <button onclick="changerLecteurFilm(3, this)" class="film-p-btn" style="background:var(--card);color:#fff;border:1px solid var(--border);padding:5px 12px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;">🔗 Lecteur 3</button>
-        </div>
-        <iframe id="film-iframe" src="${embedUrl}" allowfullscreen frameborder="0" style="width:100%;aspect-ratio:16/9;border-radius:12px;background:#000;"></iframe>
+        <iframe id="film-iframe" src="${embedUrl}" sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen frameborder="0" style="width:100%;aspect-ratio:16/9;border-radius:12px;background:#000;"></iframe>
       `;
       ouvrirModal(item.title, html);
       if (item.type === "series") {
