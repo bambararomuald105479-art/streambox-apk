@@ -2088,8 +2088,6 @@
 
     function getFilmEmbedUrl(type, id, player = 1, s = 1, e = 1) {
       const eid = encodeURIComponent(id);
-    function getFilmEmbedUrl(type, id, player, s = 1, e = 1) {
-      const eid = encodeURIComponent(id);
       return type === "movie"
         ? `https://frembed.xyz/api/film.php?id=${eid}`
         : `https://frembed.xyz/api/serie.php?id=${eid}&sa=${s}&ep=${e}`;
